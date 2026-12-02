@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any
+from typing import Any, AsyncIterator, Iterator
 from urllib.parse import urlparse
 
 import httpx
@@ -86,7 +86,31 @@ def _should_intercept_url(url: str, target_hosts: list[str] | None) -> bool:
     )
 
 
-def _build_replay_httpx_response(request: httpx.Request, step: RecordedStep) -> httpx.Response:
+def _parse_sse_chunks(raw_bytes: bytes) -> list[str]:
+    text = raw_bytes.decode("utf-8", errors="replace")
+    return [part + "\n\n" for part in text.split("\n\n") if part.strip()]
+
+
+class _ReplayByteStream(httpx.SyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self._chunks = chunks
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield from self._chunks
+
+
+class _AsyncReplayByteStream(httpx.AsyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self._chunks = chunks
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in self._chunks:
+            yield chunk
+
+
+def _build_replay_httpx_response(
+    request: httpx.Request, step: RecordedStep, *, is_async: bool = False
+) -> httpx.Response:
     headers = {
         k: v
         for k, v in step.response_headers.items()
@@ -94,6 +118,19 @@ def _build_replay_httpx_response(request: httpx.Request, step: RecordedStep) -> 
     }
     headers["X-AgentVCR-Replayed"] = "true"
     headers["X-AgentVCR-Step"] = str(step.step_index)
+
+    if step.is_streaming and step.sse_chunks:
+        byte_chunks = [c.encode("utf-8") for c in step.sse_chunks]
+        stream: httpx.SyncByteStream | httpx.AsyncByteStream = (
+            _AsyncReplayByteStream(byte_chunks) if is_async else _ReplayByteStream(byte_chunks)
+        )
+        return httpx.Response(
+            status_code=step.response_status or 200,
+            headers=headers,
+            stream=stream,
+            request=request,
+        )
+
     return httpx.Response(
         status_code=step.response_status or 200,
         headers=headers,
@@ -143,7 +180,10 @@ def _finalize_recorded_http_step(
     resp_bytes: bytes,
     latency_ms: float,
 ) -> RecordedStep:
-    resp_body = _decode_body(resp_bytes)
+    content_type = resp_headers.get("content-type", "") or resp_headers.get("Content-Type", "")
+    is_streaming = "text/event-stream" in content_type.lower()
+    sse_chunks = _parse_sse_chunks(resp_bytes) if is_streaming else []
+    resp_body = resp_bytes.decode("utf-8", errors="replace") if is_streaming else _decode_body(resp_bytes)
     tokens_in, tokens_out, cost_usd = _extract_llm_usage(req_body, resp_body)
 
     safe_req_body, w1 = safe_serialize(req_body)
@@ -153,6 +193,12 @@ def _finalize_recorded_http_step(
     clean_req_body, r2 = session.redactor.redact_value(safe_req_body)
     clean_resp_headers, r3 = session.redactor.redact_headers(resp_headers)
     clean_resp_body, r4 = session.redactor.redact_value(safe_resp_body)
+    clean_sse: list[str] = []
+    r5 = 0
+    for chunk in sse_chunks:
+        c_clean, c_count = session.redactor.redact_string(chunk)
+        clean_sse.append(c_clean)
+        r5 += c_count
 
     canonical_text, req_hash = canonicalize_http_request(
         method=method,
@@ -173,11 +219,13 @@ def _finalize_recorded_http_step(
         response_status=status_code,
         response_headers=clean_resp_headers,
         response_body=clean_resp_body,
+        is_streaming=is_streaming,
+        sse_chunks=clean_sse,
         latency_ms=round(latency_ms, 3),
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         cost_usd=cost_usd,
-        redaction_count=r1 + r2 + r3 + r4,
+        redaction_count=r1 + r2 + r3 + r4 + r5,
         serialization_warnings=w1 + w2,
     )
     session.record_live_step(step)
@@ -222,7 +270,7 @@ class AgentVCRTransport(httpx.BaseTransport):
         latency_ms = (time.perf_counter() - t0) * 1000.0
         resp_headers = dict(response.headers.items())
 
-        _finalize_recorded_http_step(
+        step = _finalize_recorded_http_step(
             active_session,
             step_index,
             request.method,
@@ -240,6 +288,13 @@ class AgentVCRTransport(httpx.BaseTransport):
             for k, v in resp_headers.items()
             if k.lower() not in {"content-length", "content-encoding", "transfer-encoding"}
         }
+        if step.is_streaming and step.sse_chunks:
+            return httpx.Response(
+                status_code=response.status_code,
+                headers=clean_headers,
+                stream=_ReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
+                request=request,
+            )
         return httpx.Response(
             status_code=response.status_code,
             headers=clean_headers,
@@ -286,7 +341,7 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
         latency_ms = (time.perf_counter() - t0) * 1000.0
         resp_headers = dict(response.headers.items())
 
-        _finalize_recorded_http_step(
+        step = _finalize_recorded_http_step(
             active_session,
             step_index,
             request.method,
@@ -304,6 +359,13 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
             for k, v in resp_headers.items()
             if k.lower() not in {"content-length", "content-encoding", "transfer-encoding"}
         }
+        if step.is_streaming and step.sse_chunks:
+            return httpx.Response(
+                status_code=response.status_code,
+                headers=clean_headers,
+                stream=_ReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
+                request=request,
+            )
         return httpx.Response(
             status_code=response.status_code,
             headers=clean_headers,
