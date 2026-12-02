@@ -46,9 +46,24 @@ python examples/day3_fork_demo.py
 pytest
 ```
 
+## CLI & Pytest CI Plugin
+
+```bash
+# Inspect and diff recorded traces
+agentvcr list
+agentvcr inspect checkout-agent --payloads
+agentvcr diff checkout-agent checkout-agent-fixed
+agentvcr export checkout-agent -o cassettes/checkout.json
+
+# Run deterministic AI agent regression tests in CI
+pytest --vcr-mode=replay --vcr-match=strict
+```
+
 ## Roadmap
 
 - [x] **Day 1:** Core HTTPX Sync/Async Record & Replay + SQLite Store + SHA-256 Hashing + `@tool` Side-Effect Guard
 - [x] **Day 2:** Secret & PII Redaction (`SecretRedactor`) + Safe Object Serialization (`NonSerializableWarning`) + `PromptDriftDiff` / Fuzzy & Step-Index Matching
 - [x] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay + `requests` Adapter
-- [ ] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr inspect/diff`), and OpenTelemetry Spans
+- [x] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr list/inspect/diff/export/import`), and OpenTelemetry Spans
+- [ ] **Day 5:** State Checkpoints, Multi-Provider Cost/Token Analytics, Trace Search/Retention & GitHub Actions CI
+- [ ] **Day 6:** Standalone HTML Time-Travel Viewer, Replay Benchmarks, Architecture Docs & v0.2.0 Release
