@@ -44,6 +44,6 @@ pytest
 ## Roadmap
 
 - [x] **Day 1:** Core HTTPX Sync/Async Record & Replay + SQLite Store + SHA-256 Hashing + `@tool` Side-Effect Guard
-- [ ] **Day 2:** Secret & PII Redaction + Safe Object Serialization + `PromptDriftDiff` / Fuzzy & Step-Index Matching
-- [ ] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay
+- [x] **Day 2:** Secret & PII Redaction (`SecretRedactor`) + Safe Object Serialization (`NonSerializableWarning`) + `PromptDriftDiff` / Fuzzy & Step-Index Matching
+- [ ] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay + `requests` Adapter
 - [ ] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr inspect/diff`), and OpenTelemetry Spans
