@@ -12,6 +12,7 @@ import httpx
 import requests
 
 from agentvcr.models import MatchMode, RedactionConfig, TraceMetadata, VCRMode
+from agentvcr.otel import start_vcr_span
 from agentvcr.redactor import SecretRedactor
 from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession
 from agentvcr.storage import TraceStore
@@ -172,7 +173,15 @@ class AgentVCR:
         if patch_http:
             _install_httpx_patches(self.target_hosts)
         try:
-            yield session
+            with start_vcr_span(
+                "agentvcr.session",
+                {
+                    "agentvcr.mode": "record",
+                    "agentvcr.trace_id": meta.trace_id,
+                    "agentvcr.trace_name": meta.name,
+                },
+            ):
+                yield session
         finally:
             if patch_http:
                 _uninstall_httpx_patches()
@@ -222,7 +231,15 @@ class AgentVCR:
         if patch_http:
             _install_httpx_patches(self.target_hosts)
         try:
-            yield session
+            with start_vcr_span(
+                "agentvcr.session",
+                {
+                    "agentvcr.mode": "record",
+                    "agentvcr.trace_id": meta.trace_id,
+                    "agentvcr.trace_name": meta.name,
+                },
+            ):
+                yield session
         finally:
             if patch_http:
                 _uninstall_httpx_patches()
@@ -254,7 +271,15 @@ class AgentVCR:
         if patch_http:
             _install_httpx_patches(self.target_hosts)
         try:
-            yield session
+            with start_vcr_span(
+                "agentvcr.session",
+                {
+                    "agentvcr.mode": "record",
+                    "agentvcr.trace_id": meta.trace_id,
+                    "agentvcr.trace_name": meta.name,
+                },
+            ):
+                yield session
         finally:
             if patch_http:
                 _uninstall_httpx_patches()
@@ -304,7 +329,15 @@ class AgentVCR:
         if patch_http:
             _install_httpx_patches(self.target_hosts)
         try:
-            yield session
+            with start_vcr_span(
+                "agentvcr.session",
+                {
+                    "agentvcr.mode": "record",
+                    "agentvcr.trace_id": meta.trace_id,
+                    "agentvcr.trace_name": meta.name,
+                },
+            ):
+                yield session
         finally:
             if patch_http:
                 _uninstall_httpx_patches()

@@ -11,6 +11,7 @@ from typing import Any, Callable, TypeVar, overload
 from agentvcr.exceptions import SideEffectBlockedError, StepReplayMissError
 from agentvcr.hashing import canonicalize_tool_call, match_recorded_step
 from agentvcr.models import EventType, RecordedStep
+from agentvcr.otel import start_vcr_span
 from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 
@@ -48,32 +49,45 @@ def _replay_tool_step(
     req_hash: str,
     canonical_text: str,
 ) -> Any:
-    try:
-        match = match_recorded_step(
-            all_steps=session.recorded_steps,
-            consumed_indices=session.consumed_indices,
-            step_index=step_index,
-            event_type=EventType.TOOL_CALL.value,
-            actual_hash=req_hash,
-            actual_canonical=canonical_text,
-            match_mode=session.match_mode,
-            min_similarity=session.min_similarity,
-            endpoint_or_tool=tool_name,
-        )
-    except StepReplayMissError as exc:
-        if side_effect and session.block_unrecorded_side_effects:
-            raise SideEffectBlockedError(
-                f"Blocked destructive side-effect tool '{tool_name}' at step {step_index} "
-                f"because no matching recorded step exists during replay.\n{exc}"
-            ) from exc
-        raise
+    with start_vcr_span(
+        "agentvcr.tool_call",
+        {
+            "agentvcr.mode": session.mode.value,
+            "agentvcr.trace_id": session.trace_meta.trace_id,
+            "agentvcr.step_index": step_index,
+            "agentvcr.tool_name": tool_name,
+            "agentvcr.side_effect": side_effect,
+            "agentvcr.cache_hit": True,
+        },
+    ) as span:
+        try:
+            match = match_recorded_step(
+                all_steps=session.recorded_steps,
+                consumed_indices=session.consumed_indices,
+                step_index=step_index,
+                event_type=EventType.TOOL_CALL.value,
+                actual_hash=req_hash,
+                actual_canonical=canonical_text,
+                match_mode=session.match_mode,
+                min_similarity=session.min_similarity,
+                endpoint_or_tool=tool_name,
+            )
+        except StepReplayMissError as exc:
+            if side_effect and session.block_unrecorded_side_effects:
+                raise SideEffectBlockedError(
+                    f"Blocked destructive side-effect tool '{tool_name}' at step {step_index} "
+                    f"because no matching recorded step exists during replay.\n{exc}"
+                ) from exc
+            raise
 
-    session.mark_replayed(
-        matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
-    )
-    if match.step.tool_error is not None:
-        raise _reconstruct_recorded_exception(tool_name, match.step.tool_error)
-    return match.step.tool_result
+        span.set_attribute("agentvcr.match_strategy", match.strategy)
+        span.set_attribute("agentvcr.similarity", match.similarity_score)
+        session.mark_replayed(
+            matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
+        )
+        if match.step.tool_error is not None:
+            raise _reconstruct_recorded_exception(tool_name, match.step.tool_error)
+        return match.step.tool_result
 
 
 def _record_tool_outcome(
@@ -166,9 +180,88 @@ def tool(
                         session, step_index, tool_name, side_effect, req_hash, canonical_text
                     )
 
+                with start_vcr_span(
+                    "agentvcr.tool_call",
+                    {
+                        "agentvcr.mode": session.mode.value,
+                        "agentvcr.trace_id": session.trace_meta.trace_id,
+                        "agentvcr.step_index": step_index,
+                        "agentvcr.tool_name": tool_name,
+                        "agentvcr.side_effect": side_effect,
+                        "agentvcr.cache_hit": False,
+                    },
+                ):
+                    t0 = time.perf_counter()
+                    try:
+                        res = await fn(*args, **kwargs)
+                        latency_ms = (time.perf_counter() - t0) * 1000.0
+                        _record_tool_outcome(
+                            session,
+                            step_index,
+                            tool_name,
+                            side_effect,
+                            clean_args,
+                            clean_kwargs,
+                            canonical_text,
+                            req_hash,
+                            w_in,
+                            r_in,
+                            res,
+                            None,
+                            latency_ms,
+                        )
+                        return res
+                    except Exception as exc:
+                        latency_ms = (time.perf_counter() - t0) * 1000.0
+                        _record_tool_outcome(
+                            session,
+                            step_index,
+                            tool_name,
+                            side_effect,
+                            clean_args,
+                            clean_kwargs,
+                            canonical_text,
+                            req_hash,
+                            w_in,
+                            r_in,
+                            None,
+                            exc,
+                            latency_ms,
+                        )
+                        raise
+
+            return async_wrapper  # type: ignore[return-value]
+
+        @functools.wraps(fn)
+        def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+            session = get_active_session()
+            if session is None:
+                return fn(*args, **kwargs)
+
+            step_index = session.allocate_step_index()
+            clean_args, clean_kwargs, canonical_text, req_hash, w_in, r_in = (
+                _prepare_tool_inputs(session, tool_name, args, kwargs)
+            )
+
+            if session.is_replay_step(step_index):
+                return _replay_tool_step(
+                    session, step_index, tool_name, side_effect, req_hash, canonical_text
+                )
+
+            with start_vcr_span(
+                "agentvcr.tool_call",
+                {
+                    "agentvcr.mode": session.mode.value,
+                    "agentvcr.trace_id": session.trace_meta.trace_id,
+                    "agentvcr.step_index": step_index,
+                    "agentvcr.tool_name": tool_name,
+                    "agentvcr.side_effect": side_effect,
+                    "agentvcr.cache_hit": False,
+                },
+            ):
                 t0 = time.perf_counter()
                 try:
-                    res = await fn(*args, **kwargs)
+                    res = fn(*args, **kwargs)
                     latency_ms = (time.perf_counter() - t0) * 1000.0
                     _record_tool_outcome(
                         session,
@@ -204,63 +297,6 @@ def tool(
                         latency_ms,
                     )
                     raise
-
-            return async_wrapper  # type: ignore[return-value]
-
-        @functools.wraps(fn)
-        def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
-            session = get_active_session()
-            if session is None:
-                return fn(*args, **kwargs)
-
-            step_index = session.allocate_step_index()
-            clean_args, clean_kwargs, canonical_text, req_hash, w_in, r_in = (
-                _prepare_tool_inputs(session, tool_name, args, kwargs)
-            )
-
-            if session.is_replay_step(step_index):
-                return _replay_tool_step(
-                    session, step_index, tool_name, side_effect, req_hash, canonical_text
-                )
-
-            t0 = time.perf_counter()
-            try:
-                res = fn(*args, **kwargs)
-                latency_ms = (time.perf_counter() - t0) * 1000.0
-                _record_tool_outcome(
-                    session,
-                    step_index,
-                    tool_name,
-                    side_effect,
-                    clean_args,
-                    clean_kwargs,
-                    canonical_text,
-                    req_hash,
-                    w_in,
-                    r_in,
-                    res,
-                    None,
-                    latency_ms,
-                )
-                return res
-            except Exception as exc:
-                latency_ms = (time.perf_counter() - t0) * 1000.0
-                _record_tool_outcome(
-                    session,
-                    step_index,
-                    tool_name,
-                    side_effect,
-                    clean_args,
-                    clean_kwargs,
-                    canonical_text,
-                    req_hash,
-                    w_in,
-                    r_in,
-                    None,
-                    exc,
-                    latency_ms,
-                )
-                raise
 
         return sync_wrapper  # type: ignore[return-value]
 

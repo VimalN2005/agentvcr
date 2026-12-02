@@ -12,6 +12,7 @@ import requests
 
 from agentvcr.hashing import canonicalize_http_request, match_recorded_step
 from agentvcr.models import EventType, RecordedStep, ReplayMatch
+from agentvcr.otel import start_vcr_span
 from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 
@@ -257,51 +258,77 @@ class AgentVCRTransport(httpx.BaseTransport):
         req_body = _decode_body(request.read())
 
         if active_session.is_replay_step(step_index):
-            match = _match_http_step(
-                active_session, step_index, request.method, url_str, req_headers, req_body
+            with start_vcr_span(
+                "agentvcr.llm_call",
+                {
+                    "agentvcr.mode": active_session.mode.value,
+                    "agentvcr.trace_id": active_session.trace_meta.trace_id,
+                    "agentvcr.step_index": step_index,
+                    "agentvcr.cache_hit": True,
+                    "http.method": request.method,
+                    "url.full": url_str,
+                },
+            ) as span:
+                match = _match_http_step(
+                    active_session, step_index, request.method, url_str, req_headers, req_body
+                )
+                span.set_attribute("agentvcr.match_strategy", match.strategy)
+                span.set_attribute("agentvcr.similarity", match.similarity_score)
+                active_session.mark_replayed(
+                    matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
+                )
+                return _build_replay_httpx_response(request, match.step, is_async=False)
+
+        with start_vcr_span(
+            "agentvcr.llm_call",
+            {
+                "agentvcr.mode": active_session.mode.value,
+                "agentvcr.trace_id": active_session.trace_meta.trace_id,
+                "agentvcr.step_index": step_index,
+                "agentvcr.cache_hit": False,
+                "http.method": request.method,
+                "url.full": url_str,
+            },
+        ) as span:
+            t0 = time.perf_counter()
+            response = self.passthrough_transport.handle_request(request)
+            resp_bytes = response.read()
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            resp_headers = dict(response.headers.items())
+
+            step = _finalize_recorded_http_step(
+                active_session,
+                step_index,
+                request.method,
+                url_str,
+                req_headers,
+                req_body,
+                response.status_code,
+                resp_headers,
+                resp_bytes,
+                latency_ms,
             )
-            active_session.mark_replayed(
-                matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
-            )
-            return _build_replay_httpx_response(request, match.step, is_async=False)
+            span.set_attribute("agentvcr.redactions", step.redaction_count)
+            span.set_attribute("agentvcr.cost_usd", step.cost_usd)
 
-        t0 = time.perf_counter()
-        response = self.passthrough_transport.handle_request(request)
-        resp_bytes = response.read()
-        latency_ms = (time.perf_counter() - t0) * 1000.0
-        resp_headers = dict(response.headers.items())
-
-        step = _finalize_recorded_http_step(
-            active_session,
-            step_index,
-            request.method,
-            url_str,
-            req_headers,
-            req_body,
-            response.status_code,
-            resp_headers,
-            resp_bytes,
-            latency_ms,
-        )
-
-        clean_headers = {
-            k: v
-            for k, v in resp_headers.items()
-            if k.lower() not in {"content-length", "content-encoding", "transfer-encoding"}
-        }
-        if step.is_streaming and step.sse_chunks:
+            clean_headers = {
+                k: v
+                for k, v in resp_headers.items()
+                if k.lower() not in {"content-length", "content-encoding", "transfer-encoding"}
+            }
+            if step.is_streaming and step.sse_chunks:
+                return httpx.Response(
+                    status_code=response.status_code,
+                    headers=clean_headers,
+                    stream=_ReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
+                    request=request,
+                )
             return httpx.Response(
                 status_code=response.status_code,
                 headers=clean_headers,
-                stream=_ReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
+                content=resp_bytes,
                 request=request,
             )
-        return httpx.Response(
-            status_code=response.status_code,
-            headers=clean_headers,
-            content=resp_bytes,
-            request=request,
-        )
 
 
 class AgentVCRRequestsAdapter(requests.adapters.HTTPAdapter):
