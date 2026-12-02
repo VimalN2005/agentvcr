@@ -28,6 +28,18 @@ class EventType(str, Enum):
     TOOL_CALL = "tool_call"
 
 
+class RedactionConfig(BaseModel):
+    """Configuration for automatic Secret & PII redaction."""
+
+    enabled: bool = True
+    redact_headers: bool = True
+    redact_secrets: bool = True
+    redact_pii: bool = True
+    custom_header_names: list[str] = Field(default_factory=list)
+    custom_key_names: list[str] = Field(default_factory=list)
+    custom_patterns: dict[str, str] = Field(default_factory=dict)
+
+
 class TraceMetadata(BaseModel):
     """Metadata describing a recorded agent execution trace."""
 
