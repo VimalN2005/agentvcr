@@ -8,7 +8,7 @@ import json
 from typing import Any
 
 from agentvcr.exceptions import PromptDriftError, StepReplayMissError
-from agentvcr.models import PromptDriftDiff, RecordedStep, ReplayMatch
+from agentvcr.models import MatchMode, PromptDriftDiff, RecordedStep, ReplayMatch
 from agentvcr.serializer import safe_serialize
 
 DEFAULT_VOLATILE_HEADERS: frozenset[str] = frozenset(
@@ -62,7 +62,8 @@ def canonicalize_http_request(
     include_headers_in_hash: bool = False,
 ) -> tuple[str, str]:
     """Produce canonical JSON representation and SHA-256 hash for an outbound HTTP/LLM call."""
-    clean_body = _strip_volatile_fields(body, volatile_fields)
+    safe_body, _ = safe_serialize(body)
+    clean_body = _strip_volatile_fields(safe_body, volatile_fields)
     payload: dict[str, Any] = {
         "kind": "llm_http",
         "method": method.upper(),
@@ -76,7 +77,7 @@ def canonicalize_http_request(
             if k.lower() not in volatile_headers
         }
 
-    canonical_text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, default=str)
+    canonical_text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False)
     return canonical_text, _sha256_text(canonical_text)
 
 
@@ -86,13 +87,15 @@ def canonicalize_tool_call(
     kwargs: dict[str, Any],
 ) -> tuple[str, str]:
     """Produce canonical JSON representation and SHA-256 hash for a @tool invocation."""
+    safe_args, _ = safe_serialize(list(args))
+    safe_kwargs, _ = safe_serialize(kwargs)
     payload = {
         "kind": "tool_call",
         "tool_name": tool_name,
-        "args": list(args),
-        "kwargs": kwargs,
+        "args": safe_args,
+        "kwargs": safe_kwargs,
     }
-    canonical_text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, default=str)
+    canonical_text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False)
     return canonical_text, _sha256_text(canonical_text)
 
 
@@ -186,12 +189,16 @@ def match_recorded_step(
     event_type: str,
     actual_hash: str,
     actual_canonical: str,
+    match_mode: MatchMode = MatchMode.STRICT,
+    min_similarity: float = 0.72,
+    endpoint_or_tool: str | None = None,
 ) -> ReplayMatch:
     """
-    Match a live call against unconsumed recorded steps by exact SHA-256 hash.
-
-    Using exact hash + consumed-step tracking supports both sequential and concurrent
-    (e.g. asyncio.gather) tool/LLM calls without brittle index-only coupling.
+    Match a live call against unconsumed recorded steps using MatchMode:
+    - STRICT: exact SHA-256 hash only; raises PromptDriftError with PromptDriftDiff on miss.
+    - FUZZY: exact hash -> highest similarity unconsumed step above `min_similarity`.
+    - STEP_INDEX: exact hash -> step at matching step_index (and target).
+    - HYBRID: exact hash -> fuzzy above threshold -> step_index fallback.
     """
     unconsumed = [
         s
@@ -201,12 +208,79 @@ def match_recorded_step(
     exact_matches = [s for s in unconsumed if s.request_hash == actual_hash]
     if exact_matches:
         exact_matches.sort(key=lambda s: abs(s.step_index - step_index))
-        return ReplayMatch(step=exact_matches[0], strategy="exact_hash")
+        return ReplayMatch(step=exact_matches[0], strategy="exact_hash", similarity_score=1.0)
 
     expected_at_index = next(
         (s for s in unconsumed if s.step_index == step_index),
         unconsumed[0] if unconsumed else None,
     )
+    if match_mode == MatchMode.STRICT:
+        if expected_at_index is not None:
+            diff = build_prompt_drift_diff(
+                step_index=step_index,
+                expected_step=expected_at_index,
+                actual_hash=actual_hash,
+                actual_canonical=actual_canonical,
+                matched_by="miss",
+            )
+            raise PromptDriftError(
+                f"Replay hash mismatch at step {step_index} ({event_type}).\n{diff.format_report()}",
+                diff=diff,
+            )
+        raise StepReplayMissError(
+            f"No recorded {event_type} step left to match at step_index={step_index}."
+        )
+
+    if match_mode in (MatchMode.FUZZY, MatchMode.HYBRID) and unconsumed:
+        scored: list[tuple[float, RecordedStep]] = []
+        for candidate in unconsumed:
+            if endpoint_or_tool:
+                cand_target = candidate.url or candidate.tool_name
+                if cand_target and cand_target != endpoint_or_tool:
+                    continue
+            score = compute_similarity(candidate.canonical_text, actual_canonical)
+            scored.append((score, candidate))
+
+        if scored:
+            scored.sort(key=lambda pair: (-pair[0], abs(pair[1].step_index - step_index)))
+            best_score, best_step = scored[0]
+            if best_score >= min_similarity:
+                diff = build_prompt_drift_diff(
+                    step_index=step_index,
+                    expected_step=best_step,
+                    actual_hash=actual_hash,
+                    actual_canonical=actual_canonical,
+                    matched_by="fuzzy",
+                )
+                return ReplayMatch(
+                    step=best_step,
+                    strategy="fuzzy",
+                    similarity_score=best_score,
+                    drift_diff=diff,
+                )
+
+    if match_mode in (MatchMode.STEP_INDEX, MatchMode.HYBRID):
+        candidate = next((s for s in unconsumed if s.step_index == step_index), None)
+        if candidate is not None:
+            target_ok = True
+            if endpoint_or_tool:
+                cand_target = candidate.url or candidate.tool_name
+                target_ok = cand_target == endpoint_or_tool
+            if target_ok:
+                diff = build_prompt_drift_diff(
+                    step_index=step_index,
+                    expected_step=candidate,
+                    actual_hash=actual_hash,
+                    actual_canonical=actual_canonical,
+                    matched_by="step_index",
+                )
+                return ReplayMatch(
+                    step=candidate,
+                    strategy="step_index",
+                    similarity_score=diff.similarity_score,
+                    drift_diff=diff,
+                )
+
     if expected_at_index is not None:
         diff = build_prompt_drift_diff(
             step_index=step_index,
@@ -216,10 +290,10 @@ def match_recorded_step(
             matched_by="miss",
         )
         raise PromptDriftError(
-            f"Replay hash mismatch at step {step_index} ({event_type}).\n{diff.format_report()}",
+            f"Replay failed ({match_mode.value}) at step {step_index}.\n{diff.format_report()}",
             diff=diff,
         )
 
     raise StepReplayMissError(
-        f"No recorded {event_type} step left to match at step_index={step_index}."
+        f"No recorded {event_type} step available for step_index={step_index} (mode={match_mode.value})."
     )

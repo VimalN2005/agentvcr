@@ -28,6 +28,15 @@ class EventType(str, Enum):
     TOOL_CALL = "tool_call"
 
 
+class MatchMode(str, Enum):
+    """How replay matches live requests/calls against recorded steps."""
+
+    STRICT = "strict"
+    FUZZY = "fuzzy"
+    STEP_INDEX = "step_index"
+    HYBRID = "hybrid"
+
+
 class RedactionConfig(BaseModel):
     """Configuration for automatic Secret & PII redaction."""
 
