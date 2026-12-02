@@ -19,6 +19,7 @@ class VCRMode(str, Enum):
 
     RECORD = "record"
     REPLAY = "replay"
+    FORK = "fork"
 
 
 class EventType(str, Enum):

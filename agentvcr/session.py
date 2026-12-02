@@ -23,6 +23,7 @@ class ActiveVCRSession:
         match_mode: MatchMode = MatchMode.STRICT,
         min_similarity: float = 0.72,
         recorded_steps: list[RecordedStep] | None = None,
+        fork_step: int | None = None,
         block_unrecorded_side_effects: bool = True,
     ) -> None:
         self.mode = mode
@@ -32,6 +33,7 @@ class ActiveVCRSession:
         self.match_mode = match_mode
         self.min_similarity = min_similarity
         self.recorded_steps: list[RecordedStep] = recorded_steps or []
+        self.fork_step = fork_step
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
 
         self._lock = threading.RLock()
@@ -50,6 +52,13 @@ class ActiveVCRSession:
             self._next_step_index += 1
             return idx
 
+    def is_replay_step(self, step_index: int) -> bool:
+        if self.mode == VCRMode.REPLAY:
+            return True
+        if self.mode == VCRMode.FORK and self.fork_step is not None:
+            return step_index < self.fork_step
+        return False
+
     def is_replay_mode(self) -> bool:
         return self.mode == VCRMode.REPLAY
 
@@ -57,6 +66,7 @@ class ActiveVCRSession:
         self,
         *,
         matched_step: RecordedStep,
+        step_index: int | None = None,
         drift_diff: PromptDriftDiff | None = None,
     ) -> None:
         with self._lock:
@@ -65,6 +75,10 @@ class ActiveVCRSession:
             self.saved_cost_usd += matched_step.cost_usd
             if drift_diff is not None:
                 self.drift_events.append(drift_diff)
+            if self.mode == VCRMode.FORK:
+                idx = matched_step.step_index if step_index is None else step_index
+                cloned = matched_step.model_copy(update={"step_index": idx})
+                self.store.append_step(self.trace_meta.trace_id, cloned)
 
     def record_live_step(self, step: RecordedStep) -> None:
         with self._lock:
