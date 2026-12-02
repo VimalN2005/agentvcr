@@ -5,8 +5,17 @@ from __future__ import annotations
 import threading
 from contextvars import ContextVar
 
-from agentvcr.models import MatchMode, PromptDriftDiff, RecordedStep, TraceMetadata, VCRMode
+from agentvcr.hashing import canonicalize_checkpoint, match_recorded_step
+from agentvcr.models import (
+    EventType,
+    MatchMode,
+    PromptDriftDiff,
+    RecordedStep,
+    TraceMetadata,
+    VCRMode,
+)
 from agentvcr.redactor import SecretRedactor
+from agentvcr.serializer import safe_serialize
 from agentvcr.storage import TraceStore
 
 
@@ -86,6 +95,48 @@ class ActiveVCRSession:
             self.redaction_count += step.redaction_count
             self.serialization_warnings.extend(step.serialization_warnings)
             self.store.append_step(self.trace_meta.trace_id, step)
+
+    def checkpoint(self, name: str, state: object) -> object:
+        """
+        Save or verify an intermediate agent state snapshot (e.g. memory, plan, variables).
+
+        In record/live-fork tail: serializes, redacts, and persists the state snapshot.
+        In replay/fork-prefix: verifies/replays the recorded checkpoint state deterministically.
+        """
+        step_index = self.allocate_step_index()
+        safe_state, w = safe_serialize(state)
+        clean_state, r = self.redactor.redact_value(safe_state)
+        canonical_text, req_hash = canonicalize_checkpoint(name, clean_state)
+
+        if self.is_replay_step(step_index):
+            match = match_recorded_step(
+                all_steps=self.recorded_steps,
+                consumed_indices=self.consumed_indices,
+                step_index=step_index,
+                event_type=EventType.STATE_CHECKPOINT.value,
+                actual_hash=req_hash,
+                actual_canonical=canonical_text,
+                match_mode=self.match_mode,
+                min_similarity=self.min_similarity,
+                endpoint_or_tool=name,
+            )
+            self.mark_replayed(
+                matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
+            )
+            return match.step.checkpoint_state
+
+        step = RecordedStep(
+            step_index=step_index,
+            event_type=EventType.STATE_CHECKPOINT,
+            request_hash=req_hash,
+            canonical_text=canonical_text,
+            checkpoint_name=name,
+            checkpoint_state=clean_state,
+            redaction_count=r,
+            serialization_warnings=w,
+        )
+        self.record_live_step(step)
+        return clean_state
 
 
 _ACTIVE_SESSION: ContextVar[ActiveVCRSession | None] = ContextVar(
