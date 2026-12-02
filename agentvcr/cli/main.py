@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from agentvcr.analytics import analyze_trace
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
 from agentvcr.storage import TraceStore
@@ -261,6 +262,78 @@ def delete_trace(
     else:
         console.print(f"[yellow]Trace '{trace}' not found.[/yellow]")
         raise typer.Exit(code=1)
+
+
+@app.command("report")
+def report_trace(
+    trace: str = typer.Argument(..., help="Trace ID or name to analyze."),
+    db: Path = DB_OPTION,
+    as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON report."),
+) -> None:
+    """Print detailed token, cost, provider, and safety analytics for a trace."""
+    store = TraceStore(db)
+    try:
+        meta, steps = store.get_trace(trace)
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    report = analyze_trace(meta, steps)
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+        return
+
+    console.print(
+        Panel(
+            f"Trace: [cyan]{report.name}[/cyan] ({report.trace_id})\n"
+            f"Steps: {report.total_steps} (LLM={report.llm_steps}, Tools={report.tool_steps}, "
+            f"Checkpoints={report.checkpoint_steps}, SideEffects={report.side_effect_tools})\n"
+            f"Tokens (in/out): {report.total_tokens_in}/{report.total_tokens_out} | "
+            f"Cost: [green]${report.total_cost_usd:.5f}[/green]\n"
+            f"Providers: {report.providers or {'none': 0}}\n"
+            f"Redactions: {report.total_redactions} | Serialization Warnings: {report.total_warnings}",
+            title="AgentVCR Trace Report",
+        )
+    )
+
+
+@app.command("verify")
+def verify_trace(
+    trace: str = typer.Argument(..., help="Trace ID or name to audit."),
+    strict_warnings: bool = typer.Option(
+        False, "--strict-warnings", help="Exit non-zero if serialization warnings exist."
+    ),
+    db: Path = DB_OPTION,
+) -> None:
+    """Audit a trace for contiguous step indices, valid hashes, and optional warning checks."""
+    store = TraceStore(db)
+    try:
+        meta, steps = store.get_trace(trace)
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    issues: list[str] = []
+    for expected_idx, step in enumerate(steps):
+        if step.step_index != expected_idx:
+            issues.append(f"Expected step_index {expected_idx}, found {step.step_index}")
+        if not step.request_hash:
+            issues.append(f"Missing request_hash at step {step.step_index}")
+        if strict_warnings and step.serialization_warnings:
+            issues.append(
+                f"Serialization warnings at step {step.step_index}: {step.serialization_warnings}"
+            )
+
+    if issues:
+        for msg in issues:
+            console.print(f"[red]FAIL:[/red] {msg}")
+        raise typer.Exit(code=1)
+
+    console.print(f"[green]OK:[/green] Trace '{meta.name}' ({len(steps)} steps) passed integrity audit.")
 
 
 @app.command("stats")
