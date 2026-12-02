@@ -68,7 +68,9 @@ def _replay_tool_step(
             ) from exc
         raise
 
-    session.mark_replayed(matched_step=match.step, drift_diff=match.drift_diff)
+    session.mark_replayed(
+        matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
+    )
     if match.step.tool_error is not None:
         raise _reconstruct_recorded_exception(tool_name, match.step.tool_error)
     return match.step.tool_result
@@ -159,7 +161,7 @@ def tool(
                     _prepare_tool_inputs(session, tool_name, args, kwargs)
                 )
 
-                if session.is_replay_mode():
+                if session.is_replay_step(step_index):
                     return _replay_tool_step(
                         session, step_index, tool_name, side_effect, req_hash, canonical_text
                     )
@@ -216,7 +218,7 @@ def tool(
                 _prepare_tool_inputs(session, tool_name, args, kwargs)
             )
 
-            if session.is_replay_mode():
+            if session.is_replay_step(step_index):
                 return _replay_tool_step(
                     session, step_index, tool_name, side_effect, req_hash, canonical_text
                 )

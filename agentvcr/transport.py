@@ -207,11 +207,13 @@ class AgentVCRTransport(httpx.BaseTransport):
         req_headers = dict(request.headers.items())
         req_body = _decode_body(request.read())
 
-        if active_session.is_replay_mode():
+        if active_session.is_replay_step(step_index):
             match = _match_http_step(
                 active_session, step_index, request.method, url_str, req_headers, req_body
             )
-            active_session.mark_replayed(matched_step=match.step, drift_diff=match.drift_diff)
+            active_session.mark_replayed(
+                matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
+            )
             return _build_replay_httpx_response(request, match.step)
 
         t0 = time.perf_counter()
@@ -269,11 +271,13 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
         req_headers = dict(request.headers.items())
         req_body = _decode_body(await request.aread())
 
-        if active_session.is_replay_mode():
+        if active_session.is_replay_step(step_index):
             match = _match_http_step(
                 active_session, step_index, request.method, url_str, req_headers, req_body
             )
-            active_session.mark_replayed(matched_step=match.step, drift_diff=match.drift_diff)
+            active_session.mark_replayed(
+                matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
+            )
             return _build_replay_httpx_response(request, match.step)
 
         t0 = time.perf_counter()
