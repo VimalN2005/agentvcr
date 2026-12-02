@@ -207,6 +207,62 @@ def diff_traces(
         console.print("[green]No step drift detected between traces.[/green]")
 
 
+@app.command("export")
+def export_trace(
+    trace: str = typer.Argument(..., help="Trace ID or name."),
+    output: Path = typer.Option(..., "--output", "-o", help="Destination JSON cassette path."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Export a trace from SQLite to a portable JSON cassette file."""
+    store = TraceStore(db)
+    try:
+        dest = store.export_json(trace, output)
+        console.print(f"[green]Exported trace '{trace}' to {dest}[/green]")
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+
+@app.command("import")
+def import_trace(
+    cassette: Path = typer.Argument(..., help="JSON cassette file to import."),
+    overwrite: bool = typer.Option(False, "--overwrite", help="Replace if trace_id already exists."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Import a portable JSON cassette file into SQLite."""
+    store = TraceStore(db)
+    try:
+        meta = store.import_json(cassette, overwrite=overwrite)
+        console.print(
+            f"[green]Imported trace '{meta.name}' ({meta.trace_id}) with {meta.total_steps} steps.[/green]"
+        )
+    except Exception as exc:
+        console.print(f"[red]Import failed: {exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+
+@app.command("delete")
+def delete_trace(
+    trace: str = typer.Argument(..., help="Trace ID or name to delete."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Delete a trace from SQLite."""
+    store = TraceStore(db)
+    try:
+        deleted = store.delete_trace(trace)
+    finally:
+        store.close()
+    if deleted:
+        console.print(f"[green]Deleted trace '{trace}'.[/green]")
+    else:
+        console.print(f"[yellow]Trace '{trace}' not found.[/yellow]")
+        raise typer.Exit(code=1)
+
+
 @app.command("stats")
 def show_stats(db: Path = DB_OPTION) -> None:
     """Show aggregate trace counts, recorded API cost, and latency."""
