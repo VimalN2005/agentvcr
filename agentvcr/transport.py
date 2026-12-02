@@ -10,22 +10,12 @@ from urllib.parse import urlparse
 import httpx
 import requests
 
+from agentvcr.analytics import extract_llm_usage
 from agentvcr.hashing import canonicalize_http_request, match_recorded_step
 from agentvcr.models import EventType, RecordedStep, ReplayMatch
 from agentvcr.otel import start_vcr_span
 from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
-
-_MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
-    "gpt-4o": (2.50, 10.00),
-    "gpt-4o-mini": (0.15, 0.60),
-    "gpt-4.1": (2.00, 8.00),
-    "claude-3-5-sonnet": (3.00, 15.00),
-    "claude-3-7-sonnet": (3.00, 15.00),
-    "claude-sonnet-4": (3.00, 15.00),
-    "gemini-2.5-pro": (1.25, 10.00),
-    "gemini-2.5-flash": (0.15, 0.60),
-}
 
 
 def _decode_body(raw: bytes | None) -> Any:
@@ -48,33 +38,8 @@ def _encode_body(body: Any) -> bytes:
     return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 
-def _extract_llm_usage(req_body: Any, resp_body: Any) -> tuple[int, int, float]:
-    """Extract input/output tokens and estimate USD cost from OpenAI/Anthropic JSON payloads."""
-    if not isinstance(resp_body, dict):
-        return 0, 0, 0.0
-
-    usage = resp_body.get("usage")
-    if not isinstance(usage, dict):
-        return 0, 0, 0.0
-
-    tokens_in = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
-    tokens_out = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
-
-    model = ""
-    if isinstance(resp_body.get("model"), str):
-        model = resp_body["model"].lower()
-    elif isinstance(req_body, dict) and isinstance(req_body.get("model"), str):
-        model = req_body["model"].lower()
-
-    cost_usd = 0.0
-    for prefix, (in_price, out_price) in _MODEL_PRICING_PER_1M.items():
-        if prefix in model:
-            cost_usd = (tokens_in * in_price + tokens_out * out_price) / 1_000_000.0
-            break
-    if cost_usd == 0.0 and (tokens_in or tokens_out):
-        cost_usd = (tokens_in * 1.0 + tokens_out * 3.0) / 1_000_000.0
-
-    return tokens_in, tokens_out, round(cost_usd, 6)
+def _extract_llm_usage(req_body: Any, resp_body: Any, url: str | None = None) -> tuple[int, int, float]:
+    return extract_llm_usage(req_body, resp_body, url=url)
 
 
 def _should_intercept_url(url: str, target_hosts: list[str] | None) -> bool:
@@ -186,7 +151,7 @@ def _finalize_recorded_http_step(
     is_streaming = "text/event-stream" in content_type.lower()
     sse_chunks = _parse_sse_chunks(resp_bytes) if is_streaming else []
     resp_body = resp_bytes.decode("utf-8", errors="replace") if is_streaming else _decode_body(resp_bytes)
-    tokens_in, tokens_out, cost_usd = _extract_llm_usage(req_body, resp_body)
+    tokens_in, tokens_out, cost_usd = _extract_llm_usage(req_body, resp_body, url=url)
 
     safe_req_body, w1 = safe_serialize(req_body)
     safe_resp_body, w2 = safe_serialize(resp_body)

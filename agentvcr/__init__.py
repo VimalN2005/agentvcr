@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from agentvcr.analytics import TraceReport, analyze_trace
 from agentvcr.context import AgentVCR
 from agentvcr.exceptions import (
     AgentVCRError,
@@ -57,8 +58,10 @@ __all__ = [
     "StepReplayMissError",
     "TraceMetadata",
     "TraceNotFoundError",
+    "TraceReport",
     "TraceStore",
     "VCRMode",
+    "analyze_trace",
     "get_active_session",
     "safe_serialize",
     "tool",
