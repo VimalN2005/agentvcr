@@ -27,6 +27,7 @@ class EventType(str, Enum):
 
     LLM_HTTP = "llm_http"
     TOOL_CALL = "tool_call"
+    STATE_CHECKPOINT = "state_checkpoint"
 
 
 class MatchMode(str, Enum):
@@ -92,6 +93,10 @@ class RecordedStep(BaseModel):
     tool_result: Any = None
     tool_error: dict[str, str] | None = None
     side_effect: bool = False
+
+    # State checkpoint fields
+    checkpoint_name: str | None = None
+    checkpoint_state: Any = None
 
     # Observability & safety metadata
     latency_ms: float = 0.0

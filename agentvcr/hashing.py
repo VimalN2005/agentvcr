@@ -99,6 +99,18 @@ def canonicalize_tool_call(
     return canonical_text, _sha256_text(canonical_text)
 
 
+def canonicalize_checkpoint(name: str, state: Any) -> tuple[str, str]:
+    """Produce canonical JSON representation and SHA-256 hash for a state checkpoint."""
+    safe_state, _ = safe_serialize(state)
+    payload = {
+        "kind": "state_checkpoint",
+        "name": name,
+        "state": safe_state,
+    }
+    canonical_text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False)
+    return canonical_text, _sha256_text(canonical_text)
+
+
 def compute_similarity(canonical_a: str, canonical_b: str) -> float:
     """Compute normalized similarity score [0.0, 1.0] between two canonical request texts."""
     if canonical_a == canonical_b:
