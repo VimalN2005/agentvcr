@@ -1,0 +1,255 @@
+"""Typer + Rich CLI for inspecting, diffing, and managing AgentVCR traces."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+
+from agentvcr.exceptions import TraceNotFoundError
+from agentvcr.hashing import build_prompt_drift_diff
+from agentvcr.storage import TraceStore
+
+app = typer.Typer(
+    name="agentvcr",
+    help="AgentVCR: Deterministic AI Agent Replay & Time-Travel Debugger CLI.",
+    no_args_is_help=True,
+)
+console = Console()
+
+DB_OPTION = typer.Option(".agentvcr/traces.db", "--db", help="Path to AgentVCR SQLite trace DB.")
+
+
+@app.command("list")
+def list_traces(
+    db: Path = DB_OPTION,
+    limit: int = typer.Option(30, "--limit", "-n", help="Maximum traces to show."),
+) -> None:
+    """List recorded and forked agent traces."""
+    store = TraceStore(db)
+    try:
+        traces = store.list_traces(limit=limit)
+    finally:
+        store.close()
+
+    if not traces:
+        console.print(f"[yellow]No traces found in {db}[/yellow]")
+        return
+
+    table = Table(title=f"AgentVCR Traces ({db})", show_lines=False)
+    table.add_column("Trace ID", style="cyan", no_wrap=True)
+    table.add_column("Name", style="bold white")
+    table.add_column("Steps", justify="right")
+    table.add_column("Cost ($)", justify="right", style="green")
+    table.add_column("Latency (ms)", justify="right")
+    table.add_column("Fork Origin", style="magenta")
+    table.add_column("Created (UTC)", style="dim")
+
+    for t in traces:
+        fork_info = f"{t.parent_trace_id}@{t.fork_step}" if t.parent_trace_id else "-"
+        table.add_row(
+            t.trace_id,
+            t.name,
+            str(t.total_steps),
+            f"{t.total_cost_usd:.5f}",
+            f"{t.total_latency_ms:.1f}",
+            fork_info,
+            t.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+        )
+    console.print(table)
+
+
+@app.command("inspect")
+def inspect_trace(
+    trace: str = typer.Argument(..., help="Trace ID or name to inspect."),
+    db: Path = DB_OPTION,
+    show_payloads: bool = typer.Option(False, "--payloads", "-p", help="Print step payloads."),
+) -> None:
+    """Inspect a recorded trace timeline step-by-step."""
+    store = TraceStore(db)
+    try:
+        meta, steps = store.get_trace(trace)
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    fork_line = (
+        f"\nForked From: [magenta]{meta.parent_trace_id}[/magenta] at step {meta.fork_step}"
+        if meta.parent_trace_id
+        else ""
+    )
+    console.print(
+        Panel(
+            f"[bold cyan]{meta.name}[/bold cyan] ([dim]{meta.trace_id}[/dim])\n"
+            f"Agent: {meta.agent_name} | Steps: {meta.total_steps} | "
+            f"Recorded Cost: [green]${meta.total_cost_usd:.5f}[/green] | "
+            f"Recorded Latency: {meta.total_latency_ms:.1f} ms{fork_line}",
+            title="Trace Summary",
+        )
+    )
+
+    table = Table(show_lines=show_payloads)
+    table.add_column("#", justify="right", style="cyan")
+    table.add_column("Type", style="bold")
+    table.add_column("Target")
+    table.add_column("Hash (prefix)", style="dim")
+    table.add_column("Latency", justify="right")
+    table.add_column("Tokens", justify="right")
+    table.add_column("Safety", style="yellow")
+
+    for step in steps:
+        target = step.url or step.tool_name or "-"
+        if step.side_effect:
+            target = f"{target} [red](side-effect)[/red]"
+        tokens = f"{step.tokens_in}/{step.tokens_out}" if (step.tokens_in or step.tokens_out) else "-"
+        safety_parts = []
+        if step.redaction_count:
+            safety_parts.append(f"redacted:{step.redaction_count}")
+        if step.serialization_warnings:
+            safety_parts.append(f"warn:{len(step.serialization_warnings)}")
+        if step.tool_error:
+            safety_parts.append(f"[red]err:{step.tool_error['type']}[/red]")
+
+        table.add_row(
+            str(step.step_index),
+            step.event_type.value,
+            target,
+            step.request_hash[:12],
+            f"{step.latency_ms:.1f}ms",
+            tokens,
+            ", ".join(safety_parts) or "ok",
+        )
+
+    console.print(table)
+    if show_payloads:
+        for step in steps:
+            console.print(
+                Panel(
+                    json.dumps(
+                        {
+                            "request_body": step.request_body,
+                            "response_body": step.response_body,
+                            "tool_args": step.tool_args,
+                            "tool_kwargs": step.tool_kwargs,
+                            "tool_result": step.tool_result,
+                            "tool_error": step.tool_error,
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    ),
+                    title=f"Step {step.step_index} ({step.event_type.value})",
+                )
+            )
+
+
+@app.command("diff")
+def diff_traces(
+    trace_a: str = typer.Argument(..., help="Baseline trace ID or name."),
+    trace_b: str = typer.Argument(..., help="Comparison trace ID or name."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Compare two traces step-by-step and show PromptDriftDiff reports."""
+    store = TraceStore(db)
+    try:
+        meta_a, steps_a = store.get_trace(trace_a)
+        meta_b, steps_b = store.get_trace(trace_b)
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    console.print(
+        f"Comparing [cyan]{meta_a.name}[/cyan] ({meta_a.trace_id}, {len(steps_a)} steps) "
+        f"vs [magenta]{meta_b.name}[/magenta] ({meta_b.trace_id}, {len(steps_b)} steps)"
+    )
+
+    max_len = max(len(steps_a), len(steps_b))
+    diffs_found = 0
+    for idx in range(max_len):
+        if idx >= len(steps_a):
+            console.print(
+                f"[green]+ Step {idx} added in {meta_b.trace_id}: "
+                f"{steps_b[idx].url or steps_b[idx].tool_name}[/green]"
+            )
+            diffs_found += 1
+            continue
+        if idx >= len(steps_b):
+            console.print(
+                f"[red]- Step {idx} removed from {meta_b.trace_id}: "
+                f"{steps_a[idx].url or steps_a[idx].tool_name}[/red]"
+            )
+            diffs_found += 1
+            continue
+
+        sa, sb = steps_a[idx], steps_b[idx]
+        if sa.request_hash == sb.request_hash:
+            console.print(f"[dim]= Step {idx}: identical ({sa.request_hash[:12]})[/dim]")
+        else:
+            diffs_found += 1
+            drift = build_prompt_drift_diff(
+                step_index=idx,
+                expected_step=sa,
+                actual_hash=sb.request_hash,
+                actual_canonical=sb.canonical_text,
+                matched_by="diff",
+            )
+            console.print(Panel(drift.format_report(), title=f"Drift at Step {idx}", border_style="yellow"))
+
+    if diffs_found == 0:
+        console.print("[green]No step drift detected between traces.[/green]")
+
+
+@app.command("stats")
+def show_stats(db: Path = DB_OPTION) -> None:
+    """Show aggregate trace counts, recorded API cost, and latency."""
+    store = TraceStore(db)
+    try:
+        stats = store.get_stats()
+    finally:
+        store.close()
+
+    console.print(
+        Panel(
+            f"Database: {stats['db_path']}\n"
+            f"Total Traces: [cyan]{stats['trace_count']}[/cyan]\n"
+            f"Total Recorded Steps: [cyan]{stats['total_steps']}[/cyan]\n"
+            f"Total Recorded API Cost (saved per replay): [green]${stats['total_cost_usd']:.5f}[/green]\n"
+            f"Total Recorded Latency: {stats['total_latency_ms']:.1f} ms",
+            title="AgentVCR Stats",
+        )
+    )
+
+
+@app.command("doctor")
+def doctor(db: Path = DB_OPTION) -> None:
+    """Verify environment dependencies and SQLite store readiness."""
+    import httpx
+    import opentelemetry
+    import pydantic
+
+    store = TraceStore(db)
+    stats = store.get_stats()
+    store.close()
+
+    console.print(
+        Panel(
+            f"Python: {sys.version.split()[0]}\n"
+            f"httpx: {httpx.__version__}\n"
+            f"pydantic: {pydantic.__version__}\n"
+            f"opentelemetry-api: {getattr(opentelemetry, '__version__', 'installed')}\n"
+            f"SQLite store: [green]OK[/green] ({stats['db_path']}, {stats['trace_count']} traces)",
+            title="AgentVCR Doctor",
+        )
+    )
+
+
+if __name__ == "__main__":
+    app()
