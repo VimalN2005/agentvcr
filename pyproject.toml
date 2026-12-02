@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentvcr"
+version = "0.1.0"
+description = "Deterministic AI Agent Replay, Time-Travel Debugging & Regression Testing Engine for Python"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    { name = "Vimal N", email = "vimaln2005@users.noreply.github.com" },
+]
+keywords = [
+    "ai-agents",
+    "llm",
+    "deterministic-replay",
+    "time-travel-debugging",
+    "httpx",
+    "pytest",
+    "opentelemetry",
+]
+dependencies = [
+    "httpx>=0.25.0",
+    "pydantic>=2.5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.3.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/VimalN2005/agentvcr"
+Repository = "https://github.com/VimalN2005/agentvcr"
+Issues = "https://github.com/VimalN2005/agentvcr/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agentvcr*"]
+
+[tool.setuptools.package-data]
+agentvcr = ["py.typed"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra -q --strict-markers -p no:langsmith -p no:rerunfailures"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "UP"]
+ignore = ["E501"]
