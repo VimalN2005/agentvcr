@@ -5,18 +5,25 @@ from __future__ import annotations
 from agentvcr.context import AgentVCR
 from agentvcr.exceptions import (
     AgentVCRError,
+    NonSerializableWarning,
     PromptDriftError,
+    SerializationError,
     SideEffectBlockedError,
     StepReplayMissError,
     TraceNotFoundError,
 )
 from agentvcr.models import (
     EventType,
+    MatchMode,
+    PromptDriftDiff,
     RecordedStep,
+    RedactionConfig,
     ReplayMatch,
     TraceMetadata,
     VCRMode,
 )
+from agentvcr.redactor import SecretRedactor
+from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 from agentvcr.storage import TraceStore
 from agentvcr.tools import tool
@@ -32,9 +39,15 @@ __all__ = [
     "AgentVCRTransport",
     "AsyncAgentVCRTransport",
     "EventType",
+    "MatchMode",
+    "NonSerializableWarning",
+    "PromptDriftDiff",
     "PromptDriftError",
     "RecordedStep",
+    "RedactionConfig",
     "ReplayMatch",
+    "SecretRedactor",
+    "SerializationError",
     "SideEffectBlockedError",
     "StepReplayMissError",
     "TraceMetadata",
@@ -42,5 +55,6 @@ __all__ = [
     "TraceStore",
     "VCRMode",
     "get_active_session",
+    "safe_serialize",
     "tool",
 ]

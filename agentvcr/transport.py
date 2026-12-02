@@ -11,6 +11,7 @@ import httpx
 
 from agentvcr.hashing import canonicalize_http_request, match_recorded_step
 from agentvcr.models import EventType, RecordedStep, ReplayMatch
+from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 
 _MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
@@ -109,11 +110,13 @@ def _match_http_step(
     headers: dict[str, str],
     body: Any,
 ) -> ReplayMatch:
+    clean_body, _ = session.redactor.redact_value(body)
+    clean_headers, _ = session.redactor.redact_headers(headers)
     canonical_text, req_hash = canonicalize_http_request(
         method=method,
         url=url,
-        headers=headers,
-        body=body,
+        headers=clean_headers,
+        body=clean_body,
     )
     return match_recorded_step(
         all_steps=session.recorded_steps,
@@ -122,6 +125,9 @@ def _match_http_step(
         event_type=EventType.LLM_HTTP.value,
         actual_hash=req_hash,
         actual_canonical=canonical_text,
+        match_mode=session.match_mode,
+        min_similarity=session.min_similarity,
+        endpoint_or_tool=url,
     )
 
 
@@ -139,11 +145,20 @@ def _finalize_recorded_http_step(
 ) -> RecordedStep:
     resp_body = _decode_body(resp_bytes)
     tokens_in, tokens_out, cost_usd = _extract_llm_usage(req_body, resp_body)
+
+    safe_req_body, w1 = safe_serialize(req_body)
+    safe_resp_body, w2 = safe_serialize(resp_body)
+
+    clean_req_headers, r1 = session.redactor.redact_headers(req_headers)
+    clean_req_body, r2 = session.redactor.redact_value(safe_req_body)
+    clean_resp_headers, r3 = session.redactor.redact_headers(resp_headers)
+    clean_resp_body, r4 = session.redactor.redact_value(safe_resp_body)
+
     canonical_text, req_hash = canonicalize_http_request(
         method=method,
         url=url,
-        headers=req_headers,
-        body=req_body,
+        headers=clean_req_headers,
+        body=clean_req_body,
     )
 
     step = RecordedStep(
@@ -153,15 +168,17 @@ def _finalize_recorded_http_step(
         canonical_text=canonical_text,
         method=method.upper(),
         url=url,
-        request_headers=req_headers,
-        request_body=req_body,
+        request_headers=clean_req_headers,
+        request_body=clean_req_body,
         response_status=status_code,
-        response_headers=resp_headers,
-        response_body=resp_body,
+        response_headers=clean_resp_headers,
+        response_body=clean_resp_body,
         latency_ms=round(latency_ms, 3),
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         cost_usd=cost_usd,
+        redaction_count=r1 + r2 + r3 + r4,
+        serialization_warnings=w1 + w2,
     )
     session.record_live_step(step)
     return step
@@ -194,7 +211,7 @@ class AgentVCRTransport(httpx.BaseTransport):
             match = _match_http_step(
                 active_session, step_index, request.method, url_str, req_headers, req_body
             )
-            active_session.mark_replayed(matched_step=match.step)
+            active_session.mark_replayed(matched_step=match.step, drift_diff=match.drift_diff)
             return _build_replay_httpx_response(request, match.step)
 
         t0 = time.perf_counter()
@@ -256,7 +273,7 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
             match = _match_http_step(
                 active_session, step_index, request.method, url_str, req_headers, req_body
             )
-            active_session.mark_replayed(matched_step=match.step)
+            active_session.mark_replayed(matched_step=match.step, drift_diff=match.drift_diff)
             return _build_replay_httpx_response(request, match.step)
 
         t0 = time.perf_counter()

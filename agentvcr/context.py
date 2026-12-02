@@ -10,7 +10,8 @@ from typing import Any, Iterator
 
 import httpx
 
-from agentvcr.models import TraceMetadata, VCRMode
+from agentvcr.models import MatchMode, RedactionConfig, TraceMetadata, VCRMode
+from agentvcr.redactor import SecretRedactor
 from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession
 from agentvcr.storage import TraceStore
 from agentvcr.transport import AgentVCRTransport, AsyncAgentVCRTransport
@@ -113,10 +114,12 @@ class AgentVCR:
         self,
         db_path: str | Path = ".agentvcr/traces.db",
         *,
+        redaction: RedactionConfig | None = None,
         target_hosts: list[str] | None = None,
         block_unrecorded_side_effects: bool = True,
     ) -> None:
         self.store = TraceStore(db_path=db_path)
+        self.redactor = SecretRedactor(redaction)
         self.target_hosts = target_hosts
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
 
@@ -144,6 +147,7 @@ class AgentVCR:
             mode=VCRMode.RECORD,
             store=self.store,
             trace_meta=meta,
+            redactor=self.redactor,
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
         )
         token = _ACTIVE_SESSION.set(session)
@@ -161,14 +165,20 @@ class AgentVCR:
         self,
         trace_id_or_name: str,
         *,
+        match_mode: MatchMode | str = MatchMode.STRICT,
+        min_similarity: float = 0.72,
         patch_http: bool = True,
     ) -> Iterator[ActiveVCRSession]:
         """Deterministically replay a recorded trace at $0 API cost with side-effect protection."""
+        mode_enum = match_mode if isinstance(match_mode, MatchMode) else MatchMode(match_mode)
         meta, steps = self.store.get_trace(trace_id_or_name)
         session = ActiveVCRSession(
             mode=VCRMode.REPLAY,
             store=self.store,
             trace_meta=meta,
+            redactor=self.redactor,
+            match_mode=mode_enum,
+            min_similarity=min_similarity,
             recorded_steps=steps,
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
         )

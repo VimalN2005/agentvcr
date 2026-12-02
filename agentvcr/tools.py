@@ -11,6 +11,7 @@ from typing import Any, Callable, TypeVar, overload
 from agentvcr.exceptions import SideEffectBlockedError, StepReplayMissError
 from agentvcr.hashing import canonicalize_tool_call, match_recorded_step
 from agentvcr.models import EventType, RecordedStep
+from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -23,6 +24,20 @@ def _reconstruct_recorded_exception(tool_name: str, tool_error: dict[str, str]) 
     if isinstance(exc_cls, type) and issubclass(exc_cls, Exception):
         return exc_cls(exc_msg)
     return RuntimeError(f"[Replayed {tool_name} -> {exc_type_name}] {exc_msg}")
+
+
+def _prepare_tool_inputs(
+    session: ActiveVCRSession,
+    tool_name: str,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> tuple[list[Any], dict[str, Any], str, str, list[str], int]:
+    safe_args, w1 = safe_serialize(list(args))
+    safe_kwargs, w2 = safe_serialize(kwargs)
+    clean_args, r1 = session.redactor.redact_value(safe_args)
+    clean_kwargs, r2 = session.redactor.redact_value(safe_kwargs)
+    canonical_text, req_hash = canonicalize_tool_call(tool_name, clean_args, clean_kwargs)
+    return clean_args, clean_kwargs, canonical_text, req_hash, w1 + w2, r1 + r2
 
 
 def _replay_tool_step(
@@ -41,6 +56,9 @@ def _replay_tool_step(
             event_type=EventType.TOOL_CALL.value,
             actual_hash=req_hash,
             actual_canonical=canonical_text,
+            match_mode=session.match_mode,
+            min_similarity=session.min_similarity,
+            endpoint_or_tool=tool_name,
         )
     except StepReplayMissError as exc:
         if side_effect and session.block_unrecorded_side_effects:
@@ -50,7 +68,7 @@ def _replay_tool_step(
             ) from exc
         raise
 
-    session.mark_replayed(matched_step=match.step)
+    session.mark_replayed(matched_step=match.step, drift_diff=match.drift_diff)
     if match.step.tool_error is not None:
         raise _reconstruct_recorded_exception(tool_name, match.step.tool_error)
     return match.step.tool_result
@@ -61,29 +79,41 @@ def _record_tool_outcome(
     step_index: int,
     tool_name: str,
     side_effect: bool,
-    args_list: list[Any],
-    kwargs: dict[str, Any],
+    clean_args: list[Any],
+    clean_kwargs: dict[str, Any],
     canonical_text: str,
     req_hash: str,
+    input_warnings: list[str],
+    input_redactions: int,
     result: Any,
     error: Exception | None,
     latency_ms: float,
 ) -> None:
-    tool_error = (
-        {"type": type(error).__name__, "message": str(error)} if error is not None else None
-    )
+    if error is not None:
+        err_msg, r_err = session.redactor.redact_string(str(error))
+        tool_error = {"type": type(error).__name__, "message": err_msg}
+        clean_result = None
+        w_res: list[str] = []
+        r_res = r_err
+    else:
+        safe_result, w_res = safe_serialize(result)
+        clean_result, r_res = session.redactor.redact_value(safe_result)
+        tool_error = None
+
     step = RecordedStep(
         step_index=step_index,
         event_type=EventType.TOOL_CALL,
         request_hash=req_hash,
         canonical_text=canonical_text,
         tool_name=tool_name,
-        tool_args=args_list,
-        tool_kwargs=kwargs,
-        tool_result=None if error is not None else result,
+        tool_args=clean_args,
+        tool_kwargs=clean_kwargs,
+        tool_result=clean_result,
         tool_error=tool_error,
         side_effect=side_effect,
         latency_ms=round(latency_ms, 3),
+        redaction_count=input_redactions + r_res,
+        serialization_warnings=input_warnings + w_res,
     )
     session.record_live_step(step)
 
@@ -125,8 +155,9 @@ def tool(
                     return await fn(*args, **kwargs)
 
                 step_index = session.allocate_step_index()
-                args_list = list(args)
-                canonical_text, req_hash = canonicalize_tool_call(tool_name, args_list, kwargs)
+                clean_args, clean_kwargs, canonical_text, req_hash, w_in, r_in = (
+                    _prepare_tool_inputs(session, tool_name, args, kwargs)
+                )
 
                 if session.is_replay_mode():
                     return _replay_tool_step(
@@ -142,10 +173,12 @@ def tool(
                         step_index,
                         tool_name,
                         side_effect,
-                        args_list,
-                        kwargs,
+                        clean_args,
+                        clean_kwargs,
                         canonical_text,
                         req_hash,
+                        w_in,
+                        r_in,
                         res,
                         None,
                         latency_ms,
@@ -158,10 +191,12 @@ def tool(
                         step_index,
                         tool_name,
                         side_effect,
-                        args_list,
-                        kwargs,
+                        clean_args,
+                        clean_kwargs,
                         canonical_text,
                         req_hash,
+                        w_in,
+                        r_in,
                         None,
                         exc,
                         latency_ms,
@@ -177,8 +212,9 @@ def tool(
                 return fn(*args, **kwargs)
 
             step_index = session.allocate_step_index()
-            args_list = list(args)
-            canonical_text, req_hash = canonicalize_tool_call(tool_name, args_list, kwargs)
+            clean_args, clean_kwargs, canonical_text, req_hash, w_in, r_in = (
+                _prepare_tool_inputs(session, tool_name, args, kwargs)
+            )
 
             if session.is_replay_mode():
                 return _replay_tool_step(
@@ -194,10 +230,12 @@ def tool(
                     step_index,
                     tool_name,
                     side_effect,
-                    args_list,
-                    kwargs,
+                    clean_args,
+                    clean_kwargs,
                     canonical_text,
                     req_hash,
+                    w_in,
+                    r_in,
                     res,
                     None,
                     latency_ms,
@@ -210,10 +248,12 @@ def tool(
                     step_index,
                     tool_name,
                     side_effect,
-                    args_list,
-                    kwargs,
+                    clean_args,
+                    clean_kwargs,
                     canonical_text,
                     req_hash,
+                    w_in,
+                    r_in,
                     None,
                     exc,
                     latency_ms,
