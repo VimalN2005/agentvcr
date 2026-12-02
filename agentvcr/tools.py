@@ -6,7 +6,8 @@ import builtins
 import functools
 import inspect
 import time
-from typing import Any, Callable, TypeVar, overload
+from collections.abc import Callable
+from typing import Any, TypeVar, overload
 
 from agentvcr.exceptions import SideEffectBlockedError, StepReplayMissError
 from agentvcr.hashing import canonicalize_tool_call, match_recorded_step

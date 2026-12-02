@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Coroutine
 from pathlib import Path
-from typing import Any, Coroutine
+from typing import Any
 
 import httpx
 
@@ -20,10 +21,10 @@ def _run_coro(coro: Coroutine[Any, Any, Any]) -> Any:
 
 def _sse_handler(request: httpx.Request) -> httpx.Response:
     sse_payload = (
-        'data: {"delta":"Hello "}\n\n'
-        'data: {"delta":"AgentVCR"}\n\n'
-        "data: [DONE]\n\n"
-    ).encode("utf-8")
+        b'data: {"delta":"Hello "}\n\n'
+        b'data: {"delta":"AgentVCR"}\n\n'
+        b"data: [DONE]\n\n"
+    )
     return httpx.Response(
         200,
         headers={"Content-Type": "text/event-stream"},

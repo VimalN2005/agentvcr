@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -294,94 +295,6 @@ class AgentVCRTransport(httpx.BaseTransport):
                 content=resp_bytes,
                 request=request,
             )
-
-
-class AgentVCRRequestsAdapter(requests.adapters.HTTPAdapter):
-    """Requests HTTPAdapter that intercepts requests.Session calls for AgentVCR."""
-
-    def __init__(
-        self,
-        session: ActiveVCRSession | None = None,
-        target_hosts: list[str] | None = None,
-        *args: Any,
-        **kwargs: Any,
-    ) -> None:
-        self.vcr_session = session
-        self.target_hosts = target_hosts
-        super().__init__(*args, **kwargs)
-
-    def send(
-        self,
-        request: requests.PreparedRequest,
-        stream: bool = False,
-        timeout: Any = None,
-        verify: Any = True,
-        cert: Any = None,
-        proxies: Any = None,
-    ) -> requests.Response:
-        active_session = self.vcr_session or get_active_session()
-        url_str = request.url or ""
-        if active_session is None or not _should_intercept_url(url_str, self.target_hosts):
-            return super().send(
-                request,
-                stream=stream,
-                timeout=timeout,
-                verify=verify,
-                cert=cert,
-                proxies=proxies,
-            )
-
-        step_index = active_session.allocate_step_index()
-        req_headers = {str(k): str(v) for k, v in request.headers.items()}
-        raw_body = request.body
-        if isinstance(raw_body, str):
-            raw_bytes = raw_body.encode("utf-8")
-        elif isinstance(raw_body, bytes):
-            raw_bytes = raw_body
-        else:
-            raw_bytes = b""
-        req_body = _decode_body(raw_bytes)
-        method = request.method or "GET"
-
-        if active_session.is_replay_step(step_index):
-            match = _match_http_step(
-                active_session, step_index, method, url_str, req_headers, req_body
-            )
-            active_session.mark_replayed(
-                matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
-            )
-            resp = requests.Response()
-            resp.status_code = match.step.response_status or 200
-            resp.url = url_str
-            resp.request = request
-            resp.headers.update(match.step.response_headers)
-            resp.headers["X-AgentVCR-Replayed"] = "true"
-            resp._content = _encode_body(match.step.response_body)
-            return resp
-
-        t0 = time.perf_counter()
-        real_resp = super().send(
-            request,
-            stream=stream,
-            timeout=timeout,
-            verify=verify,
-            cert=cert,
-            proxies=proxies,
-        )
-        latency_ms = (time.perf_counter() - t0) * 1000.0
-        _finalize_recorded_http_step(
-            active_session,
-            step_index,
-            method,
-            url_str,
-            req_headers,
-            req_body,
-            real_resp.status_code,
-            dict(real_resp.headers.items()),
-            real_resp.content,
-            latency_ms,
-        )
-        return real_resp
 
 
 class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
