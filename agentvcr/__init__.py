@@ -27,7 +27,11 @@ from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 from agentvcr.storage import TraceStore
 from agentvcr.tools import tool
-from agentvcr.transport import AgentVCRTransport, AsyncAgentVCRTransport
+from agentvcr.transport import (
+    AgentVCRRequestsAdapter,
+    AgentVCRTransport,
+    AsyncAgentVCRTransport,
+)
 
 __version__ = "0.1.0"
 
@@ -36,6 +40,7 @@ __all__ = [
     "ActiveVCRSession",
     "AgentVCR",
     "AgentVCRError",
+    "AgentVCRRequestsAdapter",
     "AgentVCRTransport",
     "AsyncAgentVCRTransport",
     "EventType",

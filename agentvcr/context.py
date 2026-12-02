@@ -9,12 +9,17 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import httpx
+import requests
 
 from agentvcr.models import MatchMode, RedactionConfig, TraceMetadata, VCRMode
 from agentvcr.redactor import SecretRedactor
 from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession
 from agentvcr.storage import TraceStore
-from agentvcr.transport import AgentVCRTransport, AsyncAgentVCRTransport
+from agentvcr.transport import (
+    AgentVCRRequestsAdapter,
+    AgentVCRTransport,
+    AsyncAgentVCRTransport,
+)
 
 _PATCH_LOCK = threading.RLock()
 _PATCH_REFCOUNT = 0
@@ -22,12 +27,14 @@ _ORIG_HTTPX_INIT: Any = None
 _ORIG_HTTPX_ASYNC_INIT: Any = None
 _ORIG_HTTPX_SEND: Any = None
 _ORIG_HTTPX_ASYNC_SEND: Any = None
+_ORIG_REQUESTS_INIT: Any = None
 
 
 def _install_httpx_patches(target_hosts: list[str] | None) -> None:
     global _PATCH_REFCOUNT
     global _ORIG_HTTPX_INIT, _ORIG_HTTPX_ASYNC_INIT
     global _ORIG_HTTPX_SEND, _ORIG_HTTPX_ASYNC_SEND
+    global _ORIG_REQUESTS_INIT
 
     with _PATCH_LOCK:
         _PATCH_REFCOUNT += 1
@@ -38,6 +45,7 @@ def _install_httpx_patches(target_hosts: list[str] | None) -> None:
         _ORIG_HTTPX_ASYNC_INIT = httpx.AsyncClient.__init__
         _ORIG_HTTPX_SEND = httpx.Client.send
         _ORIG_HTTPX_ASYNC_SEND = httpx.AsyncClient.send
+        _ORIG_REQUESTS_INIT = requests.Session.__init__
 
         @functools.wraps(_ORIG_HTTPX_INIT)
         def patched_httpx_init(self: httpx.Client, *args: Any, **kwargs: Any) -> None:
@@ -85,10 +93,18 @@ def _install_httpx_patches(target_hosts: list[str] | None) -> None:
                 )
             return await _ORIG_HTTPX_ASYNC_SEND(self, request, *args, **kwargs)
 
+        @functools.wraps(_ORIG_REQUESTS_INIT)
+        def patched_requests_init(self: requests.Session, *args: Any, **kwargs: Any) -> None:
+            _ORIG_REQUESTS_INIT(self, *args, **kwargs)
+            adapter = AgentVCRRequestsAdapter(session=None, target_hosts=target_hosts)
+            self.mount("https://", adapter)
+            self.mount("http://", adapter)
+
         httpx.Client.__init__ = patched_httpx_init  # type: ignore[method-assign]
         httpx.AsyncClient.__init__ = patched_httpx_async_init  # type: ignore[method-assign]
         httpx.Client.send = patched_httpx_send  # type: ignore[method-assign]
         httpx.AsyncClient.send = patched_httpx_async_send  # type: ignore[method-assign]
+        requests.Session.__init__ = patched_requests_init  # type: ignore[method-assign]
 
 
 def _uninstall_httpx_patches() -> None:
@@ -105,6 +121,8 @@ def _uninstall_httpx_patches() -> None:
             httpx.Client.send = _ORIG_HTTPX_SEND  # type: ignore[method-assign]
         if _ORIG_HTTPX_ASYNC_SEND is not None:
             httpx.AsyncClient.send = _ORIG_HTTPX_ASYNC_SEND  # type: ignore[method-assign]
+        if _ORIG_REQUESTS_INIT is not None:
+            requests.Session.__init__ = _ORIG_REQUESTS_INIT  # type: ignore[method-assign]
 
 
 class AgentVCR:
