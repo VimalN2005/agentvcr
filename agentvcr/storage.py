@@ -166,14 +166,50 @@ class TraceStore:
             steps = [RecordedStep.model_validate_json(r["payload_json"]) for r in step_rows]
             return meta, steps
 
-    def list_traces(self, limit: int = 50) -> list[TraceMetadata]:
-        """List recent traces ordered newest first."""
+    def list_traces(
+        self,
+        limit: int = 50,
+        *,
+        agent_name: str | None = None,
+        tag: tuple[str, str] | None = None,
+    ) -> list[TraceMetadata]:
+        """List recent traces ordered newest first, optionally filtered by agent_name or tag."""
+        with self._lock:
+            if agent_name:
+                rows = self._conn.execute(
+                    "SELECT * FROM traces WHERE agent_name = ? ORDER BY created_at DESC",
+                    (agent_name,),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM traces ORDER BY created_at DESC",
+                ).fetchall()
+
+            results: list[TraceMetadata] = []
+            for row in rows:
+                meta = self._row_to_meta(row)
+                if tag is not None and meta.tags.get(tag[0]) != tag[1]:
+                    continue
+                results.append(meta)
+                if len(results) >= limit:
+                    break
+            return results
+
+    def prune(self, *, keep_latest: int = 100) -> int:
+        """Delete oldest traces beyond `keep_latest` and return the count removed."""
+        if keep_latest < 0:
+            raise ValueError("keep_latest must be >= 0")
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM traces ORDER BY created_at DESC LIMIT ?",
-                (limit,),
+                "SELECT trace_id FROM traces ORDER BY created_at DESC LIMIT -1 OFFSET ?",
+                (keep_latest,),
             ).fetchall()
-            return [self._row_to_meta(r) for r in rows]
+            if not rows:
+                return 0
+            ids = [(r["trace_id"],) for r in rows]
+            self._conn.executemany("DELETE FROM traces WHERE trace_id = ?", ids)
+            self._conn.commit()
+            return len(ids)
 
     def delete_trace(self, trace_id_or_name: str) -> bool:
         """Delete a trace by ID or latest matching name."""
