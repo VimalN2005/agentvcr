@@ -39,8 +39,21 @@ DEFAULT_SENSITIVE_KEYS: frozenset[str] = frozenset(
         "secret_key",
         "auth_token",
         "bearer_token",
+        "ssn",
+        "social_security_number",
+        "credit_card",
+        "card_number",
+        "cvv",
+        "cvc",
     }
 )
+
+PII_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
+    ("EMAIL", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    ("CREDIT_CARD", re.compile(r"\b(?:\d{4}[-\s]?){3}\d{4}\b")),
+    ("PHONE", re.compile(r"(?<!\w)(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b")),
+]
 
 SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("ANTHROPIC_KEY", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{12,}\b")),
@@ -96,6 +109,8 @@ class SecretRedactor:
         patterns: list[tuple[str, re.Pattern[str]]] = []
         if self.config.redact_secrets:
             patterns.extend(SECRET_PATTERNS)
+        if self.config.redact_pii:
+            patterns.extend(PII_PATTERNS)
         patterns.extend(self.custom_patterns)
 
         for label, pattern in patterns:
