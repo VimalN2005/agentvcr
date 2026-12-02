@@ -41,6 +41,9 @@ Homepage = "https://github.com/VimalN2005/agentvcr"
 Repository = "https://github.com/VimalN2005/agentvcr"
 Issues = "https://github.com/VimalN2005/agentvcr/issues"
 
+[project.entry-points.pytest11]
+agentvcr = "agentvcr.pytest_plugin"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["agentvcr*"]
