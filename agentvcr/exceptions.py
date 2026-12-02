@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from agentvcr.models import PromptDriftDiff
+
 
 class AgentVCRError(Exception):
     """Base exception for all AgentVCR errors."""
@@ -16,7 +21,11 @@ class StepReplayMissError(AgentVCRError):
 
 
 class PromptDriftError(StepReplayMissError):
-    """Raised when a strict replay misses due to a prompt or payload hash mismatch."""
+    """Raised when a strict replay misses due to prompt or payload drift."""
+
+    def __init__(self, message: str, diff: PromptDriftDiff | None = None) -> None:
+        super().__init__(message)
+        self.diff = diff
 
 
 class SideEffectBlockedError(AgentVCRError):

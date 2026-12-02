@@ -81,12 +81,42 @@ class RecordedStep(BaseModel):
     tool_error: dict[str, str] | None = None
     side_effect: bool = False
 
-    # Observability metadata
+    # Observability & safety metadata
     latency_ms: float = 0.0
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0
+    redaction_count: int = 0
+    serialization_warnings: list[str] = Field(default_factory=list)
     timestamp: datetime = Field(default_factory=_utc_now)
+
+
+class PromptDriftDiff(BaseModel):
+    """Diagnostic diff produced when a replay request drifts from the recorded step."""
+
+    step_index: int
+    expected_hash: str
+    actual_hash: str
+    similarity_score: float
+    matched_by: str = "miss"
+    unified_diff: str = ""
+    json_diffs: list[str] = Field(default_factory=list)
+
+    def format_report(self) -> str:
+        """Render a human-readable prompt drift diagnostic report."""
+        lines = [
+            f"PromptDriftDiff at step {self.step_index} (matched_by={self.matched_by}, similarity={self.similarity_score:.2%})",
+            f"  Expected hash: {self.expected_hash}",
+            f"  Actual hash:   {self.actual_hash}",
+        ]
+        if self.json_diffs:
+            lines.append("  Structural changes:")
+            for item in self.json_diffs[:20]:
+                lines.append(f"    - {item}")
+        if self.unified_diff:
+            lines.append("  Unified diff:")
+            lines.append(self.unified_diff)
+        return "\n".join(lines)
 
 
 class ReplayMatch(BaseModel):
@@ -94,3 +124,5 @@ class ReplayMatch(BaseModel):
 
     step: RecordedStep
     strategy: str = "exact_hash"
+    similarity_score: float = 1.0
+    drift_diff: PromptDriftDiff | None = None

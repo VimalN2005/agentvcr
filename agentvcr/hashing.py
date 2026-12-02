@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 from typing import Any
 
 from agentvcr.exceptions import PromptDriftError, StepReplayMissError
-from agentvcr.models import RecordedStep, ReplayMatch
+from agentvcr.models import PromptDriftDiff, RecordedStep, ReplayMatch
+from agentvcr.serializer import safe_serialize
 
 DEFAULT_VOLATILE_HEADERS: frozenset[str] = frozenset(
     {
@@ -94,6 +96,88 @@ def canonicalize_tool_call(
     return canonical_text, _sha256_text(canonical_text)
 
 
+def compute_similarity(canonical_a: str, canonical_b: str) -> float:
+    """Compute normalized similarity score [0.0, 1.0] between two canonical request texts."""
+    if canonical_a == canonical_b:
+        return 1.0
+    if not canonical_a or not canonical_b:
+        return 0.0
+    return difflib.SequenceMatcher(None, canonical_a, canonical_b).ratio()
+
+
+def _diff_json_objects(expected: Any, actual: Any, prefix: str = "$") -> list[str]:
+    diffs: list[str] = []
+    if type(expected) is not type(actual):
+        diffs.append(f"{prefix}: {expected!r} -> {actual!r}")
+        return diffs
+
+    if isinstance(expected, dict):
+        all_keys = sorted(set(expected.keys()) | set(actual.keys()), key=str)
+        for key in all_keys:
+            path = f"{prefix}.{key}"
+            if key not in expected:
+                diffs.append(f"{path}: <missing> -> {actual[key]!r}")
+            elif key not in actual:
+                diffs.append(f"{path}: {expected[key]!r} -> <removed>")
+            elif expected[key] != actual[key]:
+                diffs.extend(_diff_json_objects(expected[key], actual[key], path))
+        return diffs
+
+    if isinstance(expected, list):
+        max_len = max(len(expected), len(actual))
+        for idx in range(max_len):
+            path = f"{prefix}[{idx}]"
+            if idx >= len(expected):
+                diffs.append(f"{path}: <missing> -> {actual[idx]!r}")
+            elif idx >= len(actual):
+                diffs.append(f"{path}: {expected[idx]!r} -> <removed>")
+            elif expected[idx] != actual[idx]:
+                diffs.extend(_diff_json_objects(expected[idx], actual[idx], path))
+        return diffs
+
+    if expected != actual:
+        diffs.append(f"{prefix}: {expected!r} -> {actual!r}")
+    return diffs
+
+
+def build_prompt_drift_diff(
+    step_index: int,
+    expected_step: RecordedStep,
+    actual_hash: str,
+    actual_canonical: str,
+    matched_by: str = "miss",
+) -> PromptDriftDiff:
+    """Generate a structured PromptDriftDiff comparing expected vs actual canonical payloads."""
+    similarity = compute_similarity(expected_step.canonical_text, actual_canonical)
+    unified = "\n".join(
+        difflib.unified_diff(
+            expected_step.canonical_text.splitlines(),
+            actual_canonical.splitlines(),
+            fromfile=f"recorded/step_{expected_step.step_index}",
+            tofile=f"actual/step_{step_index}",
+            lineterm="",
+        )
+    )
+
+    json_diffs: list[str] = []
+    try:
+        expected_obj = json.loads(expected_step.canonical_text)
+        actual_obj = json.loads(actual_canonical)
+        json_diffs = _diff_json_objects(expected_obj, actual_obj)
+    except Exception:
+        pass
+
+    return PromptDriftDiff(
+        step_index=step_index,
+        expected_hash=expected_step.request_hash,
+        actual_hash=actual_hash,
+        similarity_score=similarity,
+        matched_by=matched_by,
+        unified_diff=unified,
+        json_diffs=json_diffs,
+    )
+
+
 def match_recorded_step(
     *,
     all_steps: list[RecordedStep],
@@ -124,12 +208,16 @@ def match_recorded_step(
         unconsumed[0] if unconsumed else None,
     )
     if expected_at_index is not None:
+        diff = build_prompt_drift_diff(
+            step_index=step_index,
+            expected_step=expected_at_index,
+            actual_hash=actual_hash,
+            actual_canonical=actual_canonical,
+            matched_by="miss",
+        )
         raise PromptDriftError(
-            f"Replay hash mismatch at step {step_index} ({event_type}): "
-            f"expected={expected_at_index.request_hash[:12]} "
-            f"actual={actual_hash[:12]}\n"
-            f"Recorded payload:\n{expected_at_index.canonical_text}\n"
-            f"Actual payload:\n{actual_canonical}"
+            f"Replay hash mismatch at step {step_index} ({event_type}).\n{diff.format_report()}",
+            diff=diff,
         )
 
     raise StepReplayMissError(
