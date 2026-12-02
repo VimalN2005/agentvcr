@@ -33,6 +33,7 @@ from agentvcr.transport import (
     AgentVCRTransport,
     AsyncAgentVCRTransport,
 )
+from agentvcr.viewer import render_trace_html, write_trace_html
 
 __version__ = "0.1.0"
 
@@ -63,6 +64,8 @@ __all__ = [
     "VCRMode",
     "analyze_trace",
     "get_active_session",
+    "render_trace_html",
     "safe_serialize",
     "tool",
+    "write_trace_html",
 ]
