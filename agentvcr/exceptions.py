@@ -21,3 +21,11 @@ class PromptDriftError(StepReplayMissError):
 
 class SideEffectBlockedError(AgentVCRError):
     """Raised when a destructive tool is invoked without a recorded step during replay."""
+
+
+class SerializationError(AgentVCRError):
+    """Raised in strict serialization mode when an object cannot be serialized."""
+
+
+class NonSerializableWarning(UserWarning):
+    """Warning emitted when a non-serializable Python object is replaced with a placeholder."""
