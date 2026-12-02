@@ -49,9 +49,11 @@ pytest
 ## CLI & Pytest CI Plugin
 
 ```bash
-# Inspect and diff recorded traces
+# Inspect, audit, and diff recorded traces
 agentvcr list
 agentvcr inspect checkout-agent --payloads
+agentvcr report checkout-agent --json
+agentvcr verify checkout-agent
 agentvcr diff checkout-agent checkout-agent-fixed
 agentvcr export checkout-agent -o cassettes/checkout.json
 
@@ -65,5 +67,5 @@ pytest --vcr-mode=replay --vcr-match=strict
 - [x] **Day 2:** Secret & PII Redaction (`SecretRedactor`) + Safe Object Serialization (`NonSerializableWarning`) + `PromptDriftDiff` / Fuzzy & Step-Index Matching
 - [x] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay + `requests` Adapter
 - [x] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr list/inspect/diff/export/import`), and OpenTelemetry Spans
-- [ ] **Day 5:** State Checkpoints, Multi-Provider Cost/Token Analytics, Trace Search/Retention & GitHub Actions CI
+- [x] **Day 5:** State Checkpoints (`session.checkpoint`), Multi-Provider Analytics (`analyze_trace`), Trace Search/Retention & GitHub Actions CI
 - [ ] **Day 6:** Standalone HTML Time-Travel Viewer, Replay Benchmarks, Architecture Docs & v0.2.0 Release
