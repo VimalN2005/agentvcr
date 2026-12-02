@@ -15,6 +15,7 @@ from agentvcr.analytics import analyze_trace
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
 from agentvcr.storage import TraceStore
+from agentvcr.viewer import write_trace_html
 
 app = typer.Typer(
     name="agentvcr",
@@ -334,6 +335,26 @@ def verify_trace(
         raise typer.Exit(code=1)
 
     console.print(f"[green]OK:[/green] Trace '{meta.name}' ({len(steps)} steps) passed integrity audit.")
+
+
+@app.command("html")
+def html_timeline(
+    trace: str = typer.Argument(..., help="Trace ID or name to render."),
+    output: Path = typer.Option("trace_timeline.html", "--output", "-o", help="Output HTML file."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Render a standalone interactive HTML Time-Travel timeline report for a trace."""
+    store = TraceStore(db)
+    try:
+        meta, steps = store.get_trace(trace)
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    dest = write_trace_html(meta, steps, output)
+    console.print(f"[green]Rendered HTML timeline for '{meta.name}' to {dest}[/green]")
 
 
 @app.command("stats")
