@@ -31,6 +31,10 @@ with vcr.record("checkout-agent"):
 with vcr.replay("checkout-agent"):
     # Runs 100% offline in milliseconds at $0 API cost & 0 side effects
     ...
+
+with vcr.fork("checkout-agent", from_step=2, new_name="checkout-agent-fixed"):
+    # Steps 0..1 replay in <1ms; Steps 2+ run live and save into a new standalone trace!
+    ...
 ```
 
 ## Run Locally
@@ -38,6 +42,7 @@ with vcr.replay("checkout-agent"):
 ```bash
 pip install -e ".[dev]"
 python examples/day1_demo.py
+python examples/day3_fork_demo.py
 pytest
 ```
 
@@ -45,5 +50,5 @@ pytest
 
 - [x] **Day 1:** Core HTTPX Sync/Async Record & Replay + SQLite Store + SHA-256 Hashing + `@tool` Side-Effect Guard
 - [x] **Day 2:** Secret & PII Redaction (`SecretRedactor`) + Safe Object Serialization (`NonSerializableWarning`) + `PromptDriftDiff` / Fuzzy & Step-Index Matching
-- [ ] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay + `requests` Adapter
+- [x] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay + `requests` Adapter
 - [ ] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr inspect/diff`), and OpenTelemetry Spans
