@@ -1,4 +1,4 @@
-"""AgentVCR high-level context managers and HTTPX patching engine."""
+"""AgentVCR high-level context managers and HTTP client patching engine."""
 
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def _uninstall_httpx_patches() -> None:
 
 
 class AgentVCR:
-    """Main entry point for deterministic recording and replaying of AI agent runs."""
+    """Main entry point for deterministic recording, replaying, and time-travel-forking."""
 
     def __init__(
         self,
@@ -188,64 +188,6 @@ class AgentVCR:
             _ACTIVE_SESSION.reset(token)
 
     @contextmanager
-    def fork(
-        self,
-        trace_id_or_name: str,
-        *,
-        from_step: int,
-        new_name: str | None = None,
-        match_mode: MatchMode | str = MatchMode.HYBRID,
-        min_similarity: float = 0.72,
-        patch_http: bool = True,
-    ) -> Iterator[ActiveVCRSession]:
-        """
-        Time-Travel Fork: replay steps [0, from_step) in milliseconds, then switch to live
-        execution + recording from `from_step` onward into a new forked trace.
-        """
-        if from_step < 0:
-            raise ValueError("from_step must be >= 0")
-
-        mode_enum = match_mode if isinstance(match_mode, MatchMode) else MatchMode(match_mode)
-        parent_meta, steps = self.store.get_trace(trace_id_or_name)
-        forked_meta = self.store.create_trace(
-            TraceMetadata(
-                name=new_name or f"{parent_meta.name}@fork-{from_step}",
-                agent_name=parent_meta.agent_name,
-                parent_trace_id=parent_meta.trace_id,
-                fork_step=from_step,
-                tags={**parent_meta.tags, "forked_from": parent_meta.trace_id},
-            )
-        )
-        session = ActiveVCRSession(
-            mode=VCRMode.FORK,
-            store=self.store,
-            trace_meta=forked_meta,
-            redactor=self.redactor,
-            match_mode=mode_enum,
-            min_similarity=min_similarity,
-            recorded_steps=steps,
-            fork_step=from_step,
-            block_unrecorded_side_effects=self.block_unrecorded_side_effects,
-        )
-        token = _ACTIVE_SESSION.set(session)
-        if patch_http:
-            _install_httpx_patches(self.target_hosts)
-        try:
-            with start_vcr_span(
-                "agentvcr.session",
-                {
-                    "agentvcr.mode": "record",
-                    "agentvcr.trace_id": meta.trace_id,
-                    "agentvcr.trace_name": meta.name,
-                },
-            ):
-                yield session
-        finally:
-            if patch_http:
-                _uninstall_httpx_patches()
-            _ACTIVE_SESSION.reset(token)
-
-    @contextmanager
     def replay(
         self,
         trace_id_or_name: str,
@@ -274,9 +216,10 @@ class AgentVCR:
             with start_vcr_span(
                 "agentvcr.session",
                 {
-                    "agentvcr.mode": "record",
+                    "agentvcr.mode": "replay",
                     "agentvcr.trace_id": meta.trace_id,
                     "agentvcr.trace_name": meta.name,
+                    "agentvcr.match_mode": mode_enum.value,
                 },
             ):
                 yield session
@@ -332,9 +275,10 @@ class AgentVCR:
             with start_vcr_span(
                 "agentvcr.session",
                 {
-                    "agentvcr.mode": "record",
-                    "agentvcr.trace_id": meta.trace_id,
-                    "agentvcr.trace_name": meta.name,
+                    "agentvcr.mode": "fork",
+                    "agentvcr.trace_id": forked_meta.trace_id,
+                    "agentvcr.parent_trace_id": parent_meta.trace_id,
+                    "agentvcr.fork_step": from_step,
                 },
             ):
                 yield session
