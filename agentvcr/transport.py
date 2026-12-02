@@ -262,7 +262,7 @@ class AgentVCRTransport(httpx.BaseTransport):
             active_session.mark_replayed(
                 matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
             )
-            return _build_replay_httpx_response(request, match.step)
+            return _build_replay_httpx_response(request, match.step, is_async=True)
 
         t0 = time.perf_counter()
         response = self.passthrough_transport.handle_request(request)
@@ -292,7 +292,7 @@ class AgentVCRTransport(httpx.BaseTransport):
             return httpx.Response(
                 status_code=response.status_code,
                 headers=clean_headers,
-                stream=_ReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
+                stream=_AsyncReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
                 request=request,
             )
         return httpx.Response(
@@ -333,7 +333,7 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
             active_session.mark_replayed(
                 matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
             )
-            return _build_replay_httpx_response(request, match.step)
+            return _build_replay_httpx_response(request, match.step, is_async=True)
 
         t0 = time.perf_counter()
         response = await self.passthrough_transport.handle_async_request(request)
@@ -363,7 +363,7 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
             return httpx.Response(
                 status_code=response.status_code,
                 headers=clean_headers,
-                stream=_ReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
+                stream=_AsyncReplayByteStream([c.encode("utf-8") for c in step.sse_chunks]),
                 request=request,
             )
         return httpx.Response(
