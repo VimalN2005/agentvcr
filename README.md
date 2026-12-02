@@ -49,17 +49,18 @@ pytest
 ## CLI & Pytest CI Plugin
 
 ```bash
-# Inspect, audit, and diff recorded traces
-agentvcr list
-agentvcr inspect checkout-agent --payloads
+# Analyze, verify & render HTML timeline
 agentvcr report checkout-agent --json
 agentvcr verify checkout-agent
+agentvcr html checkout-agent -o timeline.html
 agentvcr diff checkout-agent checkout-agent-fixed
 agentvcr export checkout-agent -o cassettes/checkout.json
 
 # Run deterministic AI agent regression tests in CI
 pytest --vcr-mode=replay --vcr-match=strict
 ```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for RetryLab synergy, subsystem internals, and limitations/mitigations.
 
 ## Roadmap
 
@@ -68,4 +69,4 @@ pytest --vcr-mode=replay --vcr-match=strict
 - [x] **Day 3:** Time-Travel Forking (`vcr.fork(from_step=N)`) + SSE Streaming Replay + `requests` Adapter
 - [x] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr list/inspect/diff/export/import`), and OpenTelemetry Spans
 - [x] **Day 5:** State Checkpoints (`session.checkpoint`), Multi-Provider Analytics (`analyze_trace`), Trace Search/Retention & GitHub Actions CI
-- [ ] **Day 6:** Standalone HTML Time-Travel Viewer, Replay Benchmarks, Architecture Docs & v0.2.0 Release
+- [x] **Day 6:** Standalone HTML Time-Travel Viewer (`agentvcr html`), Replay Benchmarks, Architecture Docs & `v0.2.0` Release
