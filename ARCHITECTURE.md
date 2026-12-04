@@ -37,10 +37,12 @@ Agent / LLM SDK (OpenAI, Anthropic, Gemini, LangChain, Custom)
    - Encodes Pydantic `BaseModel`, dataclasses, `Enum`, `datetime`, `UUID`, `Path`, `Decimal`, `bytes`, and `set` cleanly.
    - Emits `NonSerializableWarning` and records structured placeholders for non-JSON runtime handles (DB connections, file streams, sockets, locks, circular references) instead of crashing trace capture.
 
-5. **Observability, CI & Visualization (`agentvcr/otel.py`, `agentvcr/pytest_plugin.py`, `agentvcr/viewer.py`)**
+5. **Observability, CI & Visualization (`agentvcr/otel.py`, `agentvcr/pytest_plugin.py`, `agentvcr/viewer.py`, `agentvcr/studio.py`)**
    - OpenTelemetry spans: `agentvcr.session`, `agentvcr.llm_call`, `agentvcr.tool_call`.
    - Pytest CI integration via `@pytest.mark.vcr` and `--vcr-mode=auto|replay|record`.
-   - Standalone HTML timeline export (`agentvcr html <trace>`) and portable JSON cassettes (`agentvcr export` / `import`).
+   - Standalone HTML timeline export (`agentvcr html <trace>`) and FastAPI Time-Travel Studio (`agentvcr studio`).
+   - RetryLab Chaos Bridge (`ChaosReplayTransport`, `ReplayFaultRule`) for deterministic offline fault-injection during replay.
+   - Pre-commit Cassette Security Scanner (`agentvcr/scanner.py`) and Evaluation Assertions (`agentvcr/evals.py`).
 
 ## 3. Known Limitations & Mitigations
 

@@ -1,0 +1,13 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+  - repo: local
+    hooks:
+      - id: agentvcr-cassette-scan
+        name: AgentVCR Cassette Secret & PII Scanner
+        entry: python -c "import sys; from agentvcr.scanner import scan_cassette_file; failed=[p for p in sys.argv[1:] if not scan_cassette_file(p).passed]; sys.exit(1 if failed else 0)"
+        language: system
+        files: ^cassettes/.*\.json$

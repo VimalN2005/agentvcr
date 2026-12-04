@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentvcr"
-version = "0.2.0"
+version = "0.3.0"
 description = "Deterministic AI Agent Replay, Time-Travel Debugging & Regression Testing Engine for Python"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,10 +31,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+studio = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.27.0",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
     "opentelemetry-sdk>=1.20.0",
+    "fastapi>=0.110.0",
     "ruff>=0.3.0",
 ]
 

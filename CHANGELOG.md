@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-04)
+
+- **Day 7 — RetryLab Chaos-Replay & SDK Wrappers:** `ChaosReplayTransport`, `ReplayFaultRule`, `patch_sdk_client()`, `wrap_httpx_client()`, and `build_fork_tree()` / `compare_traces()`.
+- **Day 8 — FastAPI Time-Travel Studio:** `create_studio_app()` with `/api/traces`, `/api/traces/{id}`, `/api/diff/{a}/{b}`, interactive HTML UI, and `agentvcr studio` CLI command.
+- **Day 9 — Security Scanner & Eval Gates:** `scan_trace()` / `scan_cassette_file()` + `agentvcr scan` pre-commit leak auditor; `assert_no_live_calls`, `assert_no_prompt_drift`, `assert_cost_under`, `assert_tool_sequence`.
+- **Day 10 — Packaging & Production Polish:** `Dockerfile`, `.pre-commit-config.yaml`, `[studio]` optional extra, and chaos+evals showcase.
+
 ## 0.2.0 (2026-12-03)
 
 - **Day 1 — Core Record & Replay:** HTTPX sync/async interception (`AgentVCRTransport`, `AsyncAgentVCRTransport`), SQLite WAL `TraceStore`, SHA-256 canonicalization, `@tool(side_effect=True)` guard.

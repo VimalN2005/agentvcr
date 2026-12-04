@@ -5,6 +5,12 @@ from __future__ import annotations
 from agentvcr.analytics import TraceReport, analyze_trace
 from agentvcr.context import AgentVCR
 from agentvcr.diffing import ForkNode, build_fork_tree, compare_traces
+from agentvcr.evals import (
+    assert_cost_under,
+    assert_no_live_calls,
+    assert_no_prompt_drift,
+    assert_tool_sequence,
+)
 from agentvcr.exceptions import (
     AgentVCRError,
     NonSerializableWarning,
@@ -32,6 +38,7 @@ from agentvcr.models import (
     VCRMode,
 )
 from agentvcr.redactor import SecretRedactor
+from agentvcr.scanner import SecurityFinding, SecurityScanReport, scan_cassette_file, scan_trace
 from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 from agentvcr.storage import TraceStore
@@ -43,7 +50,7 @@ from agentvcr.transport import (
 )
 from agentvcr.viewer import render_trace_html, write_trace_html
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",
@@ -65,6 +72,8 @@ __all__ = [
     "ReplayFaultRule",
     "ReplayMatch",
     "SecretRedactor",
+    "SecurityFinding",
+    "SecurityScanReport",
     "SerializationError",
     "SideEffectBlockedError",
     "StepReplayMissError",
@@ -74,12 +83,18 @@ __all__ = [
     "TraceStore",
     "VCRMode",
     "analyze_trace",
+    "assert_cost_under",
+    "assert_no_live_calls",
+    "assert_no_prompt_drift",
+    "assert_tool_sequence",
     "build_fork_tree",
     "compare_traces",
     "get_active_session",
     "patch_sdk_client",
     "render_trace_html",
     "safe_serialize",
+    "scan_cassette_file",
+    "scan_trace",
     "tool",
     "wrap_async_httpx_client",
     "wrap_httpx_client",

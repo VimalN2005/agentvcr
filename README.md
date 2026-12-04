@@ -49,10 +49,12 @@ pytest
 ## CLI & Pytest CI Plugin
 
 ```bash
-# Analyze, verify & render HTML timeline
+# Analyze, verify, security-scan & launch Studio
 agentvcr report checkout-agent --json
 agentvcr verify checkout-agent
+agentvcr scan cassettes/checkout.json
 agentvcr html checkout-agent -o timeline.html
+agentvcr studio --port 8765
 agentvcr diff checkout-agent checkout-agent-fixed
 agentvcr export checkout-agent -o cassettes/checkout.json
 
@@ -70,3 +72,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for RetryLab synergy, subsystem internals
 - [x] **Day 4:** Pytest CI Plugin (`@pytest.mark.vcr`), Rich CLI (`agentvcr list/inspect/diff/export/import`), and OpenTelemetry Spans
 - [x] **Day 5:** State Checkpoints (`session.checkpoint`), Multi-Provider Analytics (`analyze_trace`), Trace Search/Retention & GitHub Actions CI
 - [x] **Day 6:** Standalone HTML Time-Travel Viewer (`agentvcr html`), Replay Benchmarks, Architecture Docs & `v0.2.0` Release
+- [x] **Day 7:** RetryLab Chaos-Replay Bridge (`ChaosReplayTransport`), SDK Client Wrappers & Fork Lineage Trees
+- [x] **Day 8:** FastAPI Time-Travel Studio Backend & Interactive Web Explorer (`agentvcr studio`)
+- [x] **Day 9:** Cassette Security Scanner (`agentvcr scan`) & Deterministic Agent Eval Assertions (`agentvcr.evals`)
+- [x] **Day 10:** `Dockerfile`, `.pre-commit-config.yaml`, Chaos+Evals Demo & `v0.3.0` Release

@@ -14,6 +14,7 @@ from rich.table import Table
 from agentvcr.analytics import analyze_trace
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
+from agentvcr.scanner import scan_cassette_file, scan_trace
 from agentvcr.storage import TraceStore
 from agentvcr.viewer import write_trace_html
 
@@ -375,6 +376,40 @@ def launch_studio(
     studio_app = create_studio_app(db_path=db)
     console.print(f"[cyan]Starting AgentVCR Studio at http://{host}:{port}[/cyan]")
     uvicorn.run(studio_app, host=host, port=port)
+
+
+@app.command("scan")
+def scan_command(
+    target: str = typer.Argument(..., help="JSON cassette file path OR trace ID/name in DB."),
+    no_pii: bool = typer.Option(False, "--no-pii", help="Only scan for secrets, ignore PII."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Audit a cassette file or DB trace for unredacted secrets, headers, or PII."""
+    target_path = Path(target)
+    if target_path.exists() and target_path.is_file():
+        report = scan_cassette_file(target_path, check_pii=not no_pii)
+    else:
+        store = TraceStore(db)
+        try:
+            meta, steps = store.get_trace(target)
+        except TraceNotFoundError as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=1) from exc
+        finally:
+            store.close()
+        report = scan_trace(meta, steps, check_pii=not no_pii)
+
+    if report.passed:
+        console.print(
+            f"[green]CLEAN:[/green] Scanned {report.steps_scanned} steps in '{report.target}' with 0 findings."
+        )
+        return
+
+    for f in report.findings:
+        console.print(
+            f"[red]LEAK[/red] step={f.step_index} [{f.category}] at {f.location} ({f.preview})"
+        )
+    raise typer.Exit(code=1)
 
 
 @app.command("stats")
