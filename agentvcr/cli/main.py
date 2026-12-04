@@ -357,6 +357,26 @@ def html_timeline(
     console.print(f"[green]Rendered HTML timeline for '{meta.name}' to {dest}[/green]")
 
 
+@app.command("studio")
+def launch_studio(
+    db: Path = DB_OPTION,
+    host: str = typer.Option("127.0.0.1", "--host", help="Host interface to bind."),
+    port: int = typer.Option(8765, "--port", help="Port for AgentVCR Time-Travel Studio."),
+) -> None:
+    """Launch the FastAPI Time-Travel Studio web inspector."""
+    try:
+        import uvicorn
+    except ImportError as exc:
+        console.print("[red]uvicorn is required to launch Studio (`pip install agentvcr[studio]`).[/red]")
+        raise typer.Exit(code=1) from exc
+
+    from agentvcr.studio import create_studio_app
+
+    studio_app = create_studio_app(db_path=db)
+    console.print(f"[cyan]Starting AgentVCR Studio at http://{host}:{port}[/cyan]")
+    uvicorn.run(studio_app, host=host, port=port)
+
+
 @app.command("stats")
 def show_stats(db: Path = DB_OPTION) -> None:
     """Show aggregate trace counts, recorded API cost, and latency."""
