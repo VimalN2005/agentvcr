@@ -38,3 +38,7 @@ class SerializationError(AgentVCRError):
 
 class NonSerializableWarning(UserWarning):
     """Warning emitted when a non-serializable Python object is replaced with a placeholder."""
+
+
+class BudgetExceededError(AgentVCRError):
+    """Raised when an agent run exceeds configured step, cost, or latency budgets."""

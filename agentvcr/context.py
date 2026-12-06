@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 import requests
 
-from agentvcr.models import MatchMode, RedactionConfig, TraceMetadata, VCRMode
+from agentvcr.models import BudgetConfig, MatchMode, RedactionConfig, TraceMetadata, VCRMode
 from agentvcr.otel import start_vcr_span
 from agentvcr.redactor import SecretRedactor
 from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession, get_active_session
@@ -137,11 +137,13 @@ class AgentVCR:
         redaction: RedactionConfig | None = None,
         target_hosts: list[str] | None = None,
         block_unrecorded_side_effects: bool = True,
+        budget: BudgetConfig | None = None,
     ) -> None:
         self.store = TraceStore(db_path=db_path)
         self.redactor = SecretRedactor(redaction)
         self.target_hosts = target_hosts
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
+        self.budget = budget
 
     def close(self) -> None:
         self.store.close()
@@ -154,6 +156,7 @@ class AgentVCR:
         agent_name: str = "default",
         tags: dict[str, str] | None = None,
         patch_http: bool = True,
+        budget: BudgetConfig | None = None,
     ) -> Iterator[ActiveVCRSession]:
         """Record all outbound LLM HTTP calls and @tool invocations into SQLite."""
         meta = self.store.create_trace(
@@ -169,6 +172,7 @@ class AgentVCR:
             trace_meta=meta,
             redactor=self.redactor,
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
+            budget=budget or self.budget,
         )
         token = _ACTIVE_SESSION.set(session)
         if patch_http:
@@ -196,6 +200,7 @@ class AgentVCR:
         match_mode: MatchMode | str = MatchMode.STRICT,
         min_similarity: float = 0.72,
         patch_http: bool = True,
+        budget: BudgetConfig | None = None,
     ) -> Iterator[ActiveVCRSession]:
         """Deterministically replay a recorded trace at $0 API cost with side-effect protection."""
         mode_enum = match_mode if isinstance(match_mode, MatchMode) else MatchMode(match_mode)
@@ -209,6 +214,7 @@ class AgentVCR:
             min_similarity=min_similarity,
             recorded_steps=steps,
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
+            budget=budget or self.budget,
         )
         token = _ACTIVE_SESSION.set(session)
         if patch_http:

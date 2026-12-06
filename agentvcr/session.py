@@ -5,8 +5,10 @@ from __future__ import annotations
 import threading
 from contextvars import ContextVar
 
+from agentvcr.exceptions import BudgetExceededError
 from agentvcr.hashing import canonicalize_checkpoint, match_recorded_step
 from agentvcr.models import (
+    BudgetConfig,
     EventType,
     MatchMode,
     PromptDriftDiff,
@@ -34,6 +36,7 @@ class ActiveVCRSession:
         recorded_steps: list[RecordedStep] | None = None,
         fork_step: int | None = None,
         block_unrecorded_side_effects: bool = True,
+        budget: BudgetConfig | None = None,
     ) -> None:
         self.mode = mode
         self.store = store
@@ -44,6 +47,7 @@ class ActiveVCRSession:
         self.recorded_steps: list[RecordedStep] = recorded_steps or []
         self.fork_step = fork_step
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
+        self.budget = budget
 
         self._lock = threading.RLock()
         self._next_step_index = 0
@@ -52,9 +56,33 @@ class ActiveVCRSession:
         self.replayed_steps_count = 0
         self.live_steps_count = 0
         self.saved_cost_usd = 0.0
+        self.total_live_cost_usd = 0.0
+        self.total_observed_latency_ms = 0.0
         self.redaction_count = 0
         self.serialization_warnings: list[str] = []
         self.drift_events: list[PromptDriftDiff] = []
+
+    def _check_budgets(self) -> None:
+        if self.budget is None:
+            return
+        total_steps = self.live_steps_count + self.replayed_steps_count
+        if self.budget.max_steps is not None and total_steps > self.budget.max_steps:
+            raise BudgetExceededError(
+                f"Step budget exceeded: {total_steps} > max_steps={self.budget.max_steps}"
+            )
+        total_cost = self.total_live_cost_usd + self.saved_cost_usd
+        if self.budget.max_cost_usd is not None and total_cost > self.budget.max_cost_usd:
+            raise BudgetExceededError(
+                f"Cost budget exceeded: ${total_cost:.6f} > max_cost_usd=${self.budget.max_cost_usd:.6f}"
+            )
+        if (
+            self.budget.max_latency_ms is not None
+            and self.total_observed_latency_ms > self.budget.max_latency_ms
+        ):
+            raise BudgetExceededError(
+                f"Latency budget exceeded: {self.total_observed_latency_ms:.1f}ms > "
+                f"max_latency_ms={self.budget.max_latency_ms:.1f}ms"
+            )
 
     def allocate_step_index(self) -> int:
         with self._lock:
@@ -102,19 +130,24 @@ class ActiveVCRSession:
             self.consumed_indices.add(matched_step.step_index)
             self.replayed_steps_count += 1
             self.saved_cost_usd += matched_step.cost_usd
+            self.total_observed_latency_ms += matched_step.latency_ms
             if drift_diff is not None:
                 self.drift_events.append(drift_diff)
             if self.mode == VCRMode.FORK:
                 idx = matched_step.step_index if step_index is None else step_index
                 cloned = matched_step.model_copy(update={"step_index": idx})
                 self.store.append_step(self.trace_meta.trace_id, cloned)
+            self._check_budgets()
 
     def record_live_step(self, step: RecordedStep) -> None:
         with self._lock:
             self.live_steps_count += 1
+            self.total_live_cost_usd += step.cost_usd
+            self.total_observed_latency_ms += step.latency_ms
             self.redaction_count += step.redaction_count
             self.serialization_warnings.extend(step.serialization_warnings)
             self.store.append_step(self.trace_meta.trace_id, step)
+            self._check_budgets()
 
     def checkpoint(self, name: str, state: object) -> object:
         """

@@ -13,6 +13,7 @@ from agentvcr.evals import (
 )
 from agentvcr.exceptions import (
     AgentVCRError,
+    BudgetExceededError,
     NonSerializableWarning,
     PromptDriftError,
     SerializationError,
@@ -28,6 +29,7 @@ from agentvcr.middleware import (
     wrap_httpx_client,
 )
 from agentvcr.models import (
+    BudgetConfig,
     EventType,
     MatchMode,
     PromptDriftDiff,
@@ -60,6 +62,8 @@ __all__ = [
     "AgentVCRRequestsAdapter",
     "AgentVCRTransport",
     "AsyncAgentVCRTransport",
+    "BudgetConfig",
+    "BudgetExceededError",
     "ChaosReplayTransport",
     "EventType",
     "ForkNode",

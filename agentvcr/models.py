@@ -51,6 +51,14 @@ class RedactionConfig(BaseModel):
     custom_patterns: dict[str, str] = Field(default_factory=dict)
 
 
+class BudgetConfig(BaseModel):
+    """Guardrail limits enforced during record, replay, or fork sessions."""
+
+    max_steps: int | None = None
+    max_cost_usd: float | None = None
+    max_latency_ms: float | None = None
+
+
 class TraceMetadata(BaseModel):
     """Metadata describing a recorded agent execution trace."""
 
