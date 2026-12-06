@@ -64,6 +64,34 @@ class ChaosReplayTransport(httpx.BaseTransport):
         return self.inner.handle_request(request)
 
 
+class AsyncChaosReplayTransport(httpx.AsyncBaseTransport):
+    """Async counterpart of ChaosReplayTransport for async agent retry-resilience testing."""
+
+    def __init__(
+        self,
+        inner: AsyncAgentVCRTransport | None = None,
+        faults: list[ReplayFaultRule] | None = None,
+    ) -> None:
+        self.inner = inner or AsyncAgentVCRTransport()
+        self.faults = faults or []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        from agentvcr.session import get_active_session
+
+        session = get_active_session()
+        if session is not None and session.is_replay_mode():
+            next_idx = session._next_step_index
+            for rule in self.faults:
+                if rule.should_trigger(next_idx):
+                    return httpx.Response(
+                        status_code=rule.status_code,
+                        headers={"Content-Type": "application/json", "X-AgentVCR-Chaos": "true", **rule.headers},
+                        json=rule.body,
+                        request=request,
+                    )
+        return await self.inner.handle_async_request(request)
+
+
 def wrap_httpx_client(client: httpx.Client, *, target_hosts: list[str] | None = None) -> httpx.Client:
     """Attach AgentVCRTransport to an existing httpx.Client or SDK internal HTTP client."""
     if not isinstance(client._transport, AgentVCRTransport):

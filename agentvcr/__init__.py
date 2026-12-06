@@ -23,6 +23,7 @@ from agentvcr.exceptions import (
     TraceNotFoundError,
 )
 from agentvcr.middleware import (
+    AsyncChaosReplayTransport,
     ChaosReplayTransport,
     ReplayFaultRule,
     patch_sdk_client,
@@ -71,6 +72,7 @@ __all__ = [
     "AgentVCRRequestsAdapter",
     "AgentVCRTransport",
     "AsyncAgentVCRTransport",
+    "AsyncChaosReplayTransport",
     "BudgetConfig",
     "BudgetExceededError",
     "ChaosReplayTransport",
