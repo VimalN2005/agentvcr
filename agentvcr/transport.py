@@ -245,7 +245,8 @@ class AgentVCRTransport(httpx.BaseTransport):
                 active_session.mark_replayed(
                     matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
                 )
-                return _build_replay_httpx_response(request, match.step, is_async=False)
+                effective_step = active_session.apply_replay_mutators(match.step, step_index)
+                return _build_replay_httpx_response(request, effective_step, is_async=False)
 
         with start_vcr_span(
             "agentvcr.llm_call",
@@ -425,13 +426,14 @@ class AgentVCRRequestsAdapter(requests.adapters.HTTPAdapter):
             active_session.mark_replayed(
                 matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
             )
+            effective_step = active_session.apply_replay_mutators(match.step, step_index)
             resp = requests.Response()
-            resp.status_code = match.step.response_status or 200
+            resp.status_code = effective_step.response_status or 200
             resp.url = url_str
             resp.request = request
-            resp.headers.update(match.step.response_headers)
+            resp.headers.update(effective_step.response_headers)
             resp.headers["X-AgentVCR-Replayed"] = "true"
-            resp._content = _encode_body(match.step.response_body)
+            resp._content = _encode_body(effective_step.response_body)
             return resp
 
         t0 = time.perf_counter()
