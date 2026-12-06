@@ -46,6 +46,7 @@ from agentvcr.mutators import (
     mutate_http_response,
     mutate_tool_result,
 )
+from agentvcr.otel import export_trace_otel_spans
 from agentvcr.redactor import SecretRedactor
 from agentvcr.reporting import render_pr_scorecard
 from agentvcr.scanner import SecurityFinding, SecurityScanReport, scan_cassette_file, scan_trace
@@ -102,6 +103,7 @@ __all__ = [
     "assert_tool_sequence",
     "build_fork_tree",
     "compare_traces",
+    "export_trace_otel_spans",
     "get_active_session",
     "inject_tool_error",
     "mutate_http_response",
