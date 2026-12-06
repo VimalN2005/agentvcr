@@ -15,7 +15,7 @@ import requests
 from agentvcr.models import MatchMode, RedactionConfig, TraceMetadata, VCRMode
 from agentvcr.otel import start_vcr_span
 from agentvcr.redactor import SecretRedactor
-from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession
+from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession, get_active_session
 from agentvcr.storage import TraceStore
 from agentvcr.transport import (
     AgentVCRRequestsAdapter,
@@ -287,3 +287,22 @@ class AgentVCR:
             if patch_http:
                 _uninstall_httpx_patches()
             _ACTIVE_SESSION.reset(token)
+
+    @contextmanager
+    def subagent(self, role: str, *, parent_step_id: int | None = None) -> Iterator[ActiveVCRSession]:
+        """Scope recorded/replayed steps under a named subagent role and optional parent step."""
+        session = get_active_session()
+        if session is None:
+            raise RuntimeError("AgentVCR.subagent() must be entered inside an active record/replay/fork block.")
+        inferred_parent = parent_step_id
+        if inferred_parent is None:
+            inferred_parent = max(0, session.live_steps_count + session.replayed_steps_count - 1) if (session.live_steps_count + session.replayed_steps_count) > 0 else None
+        session.push_agent_role(role, inferred_parent)
+        try:
+            with start_vcr_span(
+                "agentvcr.subagent",
+                {"agentvcr.agent_role": role, "agentvcr.parent_step_id": inferred_parent},
+            ):
+                yield session
+        finally:
+            session.pop_agent_role()

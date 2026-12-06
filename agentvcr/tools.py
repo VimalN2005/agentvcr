@@ -128,6 +128,8 @@ def _record_tool_outcome(
         tool_result=clean_result,
         tool_error=tool_error,
         side_effect=side_effect,
+        agent_role=session.current_agent_role,
+        parent_step_id=session.current_parent_step_id,
         latency_ms=round(latency_ms, 3),
         redaction_count=input_redactions + r_res,
         serialization_warnings=input_warnings + w_res,

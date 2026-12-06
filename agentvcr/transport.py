@@ -189,6 +189,8 @@ def _finalize_recorded_http_step(
         response_body=clean_resp_body,
         is_streaming=is_streaming,
         sse_chunks=clean_sse,
+        agent_role=session.current_agent_role,
+        parent_step_id=session.current_parent_step_id,
         latency_ms=round(latency_ms, 3),
         tokens_in=tokens_in,
         tokens_out=tokens_out,

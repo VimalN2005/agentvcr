@@ -47,6 +47,7 @@ class ActiveVCRSession:
 
         self._lock = threading.RLock()
         self._next_step_index = 0
+        self._role_stack: list[tuple[str, int | None]] = [(trace_meta.agent_name, None)]
         self.consumed_indices: set[int] = set()
         self.replayed_steps_count = 0
         self.live_steps_count = 0
@@ -60,6 +61,25 @@ class ActiveVCRSession:
             idx = self._next_step_index
             self._next_step_index += 1
             return idx
+
+    @property
+    def current_agent_role(self) -> str:
+        with self._lock:
+            return self._role_stack[-1][0]
+
+    @property
+    def current_parent_step_id(self) -> int | None:
+        with self._lock:
+            return self._role_stack[-1][1]
+
+    def push_agent_role(self, role: str, parent_step_id: int | None = None) -> None:
+        with self._lock:
+            self._role_stack.append((role, parent_step_id))
+
+    def pop_agent_role(self) -> None:
+        with self._lock:
+            if len(self._role_stack) > 1:
+                self._role_stack.pop()
 
     def is_replay_step(self, step_index: int) -> bool:
         if self.mode == VCRMode.REPLAY:

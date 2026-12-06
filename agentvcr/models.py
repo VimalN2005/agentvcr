@@ -99,6 +99,8 @@ class RecordedStep(BaseModel):
     checkpoint_state: Any = None
 
     # Observability & safety metadata
+    agent_role: str = "primary"
+    parent_step_id: int | None = None
     latency_ms: float = 0.0
     tokens_in: int = 0
     tokens_out: int = 0
