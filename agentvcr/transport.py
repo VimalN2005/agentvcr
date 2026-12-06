@@ -329,7 +329,8 @@ class AsyncAgentVCRTransport(httpx.AsyncBaseTransport):
             active_session.mark_replayed(
                 matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
             )
-            return _build_replay_httpx_response(request, match.step, is_async=True)
+            effective_step = active_session.apply_replay_mutators(match.step, step_index)
+            return _build_replay_httpx_response(request, effective_step, is_async=True)
 
         t0 = time.perf_counter()
         response = await self.passthrough_transport.handle_async_request(request)

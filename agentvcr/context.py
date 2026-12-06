@@ -13,6 +13,7 @@ import httpx
 import requests
 
 from agentvcr.models import BudgetConfig, MatchMode, RedactionConfig, TraceMetadata, VCRMode
+from agentvcr.mutators import StepMutator
 from agentvcr.otel import start_vcr_span
 from agentvcr.redactor import SecretRedactor
 from agentvcr.session import _ACTIVE_SESSION, ActiveVCRSession, get_active_session
@@ -201,6 +202,7 @@ class AgentVCR:
         min_similarity: float = 0.72,
         patch_http: bool = True,
         budget: BudgetConfig | None = None,
+        mutators: list[StepMutator] | None = None,
     ) -> Iterator[ActiveVCRSession]:
         """Deterministically replay a recorded trace at $0 API cost with side-effect protection."""
         mode_enum = match_mode if isinstance(match_mode, MatchMode) else MatchMode(match_mode)
@@ -215,6 +217,7 @@ class AgentVCR:
             recorded_steps=steps,
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
             budget=budget or self.budget,
+            mutators=mutators,
         )
         token = _ACTIVE_SESSION.set(session)
         if patch_http:

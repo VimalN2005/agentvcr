@@ -40,6 +40,12 @@ from agentvcr.models import (
     TraceMetadata,
     VCRMode,
 )
+from agentvcr.mutators import (
+    StepMutator,
+    inject_tool_error,
+    mutate_http_response,
+    mutate_tool_result,
+)
 from agentvcr.redactor import SecretRedactor
 from agentvcr.scanner import SecurityFinding, SecurityScanReport, scan_cassette_file, scan_trace
 from agentvcr.serializer import safe_serialize
@@ -81,6 +87,7 @@ __all__ = [
     "SecurityScanReport",
     "SerializationError",
     "SideEffectBlockedError",
+    "StepMutator",
     "StepReplayMissError",
     "TraceMetadata",
     "TraceNotFoundError",
@@ -95,6 +102,9 @@ __all__ = [
     "build_fork_tree",
     "compare_traces",
     "get_active_session",
+    "inject_tool_error",
+    "mutate_http_response",
+    "mutate_tool_result",
     "patch_sdk_client",
     "read_cassette",
     "render_trace_html",

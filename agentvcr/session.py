@@ -16,6 +16,7 @@ from agentvcr.models import (
     TraceMetadata,
     VCRMode,
 )
+from agentvcr.mutators import StepMutator, apply_mutators
 from agentvcr.redactor import SecretRedactor
 from agentvcr.serializer import safe_serialize
 from agentvcr.storage import TraceStore
@@ -37,6 +38,7 @@ class ActiveVCRSession:
         fork_step: int | None = None,
         block_unrecorded_side_effects: bool = True,
         budget: BudgetConfig | None = None,
+        mutators: list[StepMutator] | None = None,
     ) -> None:
         self.mode = mode
         self.store = store
@@ -48,6 +50,7 @@ class ActiveVCRSession:
         self.fork_step = fork_step
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
         self.budget = budget
+        self.mutators: list[StepMutator] = mutators or []
 
         self._lock = threading.RLock()
         self._next_step_index = 0
@@ -118,6 +121,11 @@ class ActiveVCRSession:
 
     def is_replay_mode(self) -> bool:
         return self.mode == VCRMode.REPLAY
+
+    def apply_replay_mutators(self, step: RecordedStep, runtime_step_index: int) -> RecordedStep:
+        if not self.mutators:
+            return step
+        return apply_mutators(step, runtime_step_index, self.mutators)
 
     def mark_replayed(
         self,

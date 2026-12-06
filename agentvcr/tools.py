@@ -86,9 +86,10 @@ def _replay_tool_step(
         session.mark_replayed(
             matched_step=match.step, step_index=step_index, drift_diff=match.drift_diff
         )
-        if match.step.tool_error is not None:
-            raise _reconstruct_recorded_exception(tool_name, match.step.tool_error)
-        return match.step.tool_result
+        effective_step = session.apply_replay_mutators(match.step, step_index)
+        if effective_step.tool_error is not None:
+            raise _reconstruct_recorded_exception(tool_name, effective_step.tool_error)
+        return effective_step.tool_result
 
 
 def _record_tool_outcome(
