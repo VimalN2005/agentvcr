@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
+from agentvcr.cassettes import read_cassette
 from agentvcr.models import RecordedStep, TraceMetadata
 from agentvcr.redactor import DEFAULT_SENSITIVE_HEADERS, PII_PATTERNS, SECRET_PATTERNS
 
@@ -138,11 +138,9 @@ def scan_trace(
 
 
 def scan_cassette_file(path: str | Path, *, check_pii: bool = True) -> SecurityScanReport:
-    """Scan an exported JSON cassette file for leaked secrets or PII."""
+    """Scan an exported JSON or `.vcr.gz` cassette file for leaked secrets or PII."""
     src = Path(path)
-    bundle = json.loads(src.read_text(encoding="utf-8"))
-    meta = TraceMetadata.model_validate(bundle["trace"])
-    steps = [RecordedStep.model_validate(item) for item in bundle["steps"]]
+    meta, steps, _ = read_cassette(src, verify_checksum=False)
     report = scan_trace(meta, steps, check_pii=check_pii)
     report.target = str(src)
     return report

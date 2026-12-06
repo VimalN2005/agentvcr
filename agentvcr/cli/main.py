@@ -12,6 +12,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from agentvcr.analytics import analyze_trace
+from agentvcr.cassettes import read_cassette, write_cassette
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
 from agentvcr.scanner import scan_cassette_file, scan_trace
@@ -410,6 +411,46 @@ def scan_command(
             f"[red]LEAK[/red] step={f.step_index} [{f.category}] at {f.location} ({f.preview})"
         )
     raise typer.Exit(code=1)
+
+
+@app.command("pack")
+def pack_cassette(
+    src: Path = typer.Argument(..., help="Input .json cassette file."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Destination .vcr.gz path."),
+) -> None:
+    """Compress a JSON cassette into a checksummed .vcr.gz archive."""
+    meta, steps, _ = read_cassette(src, verify_checksum=True)
+    dest = output or src.with_suffix(".vcr.gz")
+    write_cassette(meta, steps, dest)
+    console.print(f"[green]Packed '{src}' -> '{dest}'[/green]")
+
+
+@app.command("unpack")
+def unpack_cassette(
+    src: Path = typer.Argument(..., help="Input .vcr.gz cassette archive."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Destination .json path."),
+) -> None:
+    """Decompress and verify checksum of a .vcr.gz cassette into JSON."""
+    meta, steps, _ = read_cassette(src, verify_checksum=True)
+    dest = output or Path(str(src).removesuffix(".vcr.gz").removesuffix(".gz") + ".json")
+    write_cassette(meta, steps, dest)
+    console.print(f"[green]Unpacked '{src}' -> '{dest}'[/green]")
+
+
+@app.command("verify-checksum")
+def verify_checksum_cmd(
+    cassette: Path = typer.Argument(..., help="Path to .json or .vcr.gz cassette."),
+) -> None:
+    """Verify the SHA-256 integrity checksum and schema version of a cassette."""
+    try:
+        meta, steps, bundle = read_cassette(cassette, verify_checksum=True)
+    except Exception as exc:
+        console.print(f"[red]FAILED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]VALID:[/green] '{meta.name}' ({len(steps)} steps, schema v{bundle.get('schema_version')})"
+    )
 
 
 @app.command("stats")
