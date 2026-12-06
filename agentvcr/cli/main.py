@@ -15,6 +15,7 @@ from agentvcr.analytics import analyze_trace
 from agentvcr.cassettes import read_cassette, write_cassette
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
+from agentvcr.reporting import render_pr_scorecard
 from agentvcr.scanner import scan_cassette_file, scan_trace
 from agentvcr.storage import TraceStore
 from agentvcr.viewer import write_trace_html
@@ -451,6 +452,31 @@ def verify_checksum_cmd(
     console.print(
         f"[green]VALID:[/green] '{meta.name}' ({len(steps)} steps, schema v{bundle.get('schema_version')})"
     )
+
+
+@app.command("scorecard")
+def scorecard_cmd(
+    baseline: str = typer.Argument(..., help="Baseline trace ID or name."),
+    candidate: str = typer.Argument(..., help="Candidate trace ID or name."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Optional Markdown file output."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Generate a GitHub PR-ready Markdown regression scorecard comparing two traces."""
+    store = TraceStore(db)
+    try:
+        md = render_pr_scorecard(store, baseline, candidate)
+    except TraceNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(md, encoding="utf-8")
+        console.print(f"[green]Wrote PR scorecard to {output}[/green]")
+    else:
+        typer.echo(md)
 
 
 @app.command("stats")

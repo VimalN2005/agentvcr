@@ -47,6 +47,7 @@ from agentvcr.mutators import (
     mutate_tool_result,
 )
 from agentvcr.redactor import SecretRedactor
+from agentvcr.reporting import render_pr_scorecard
 from agentvcr.scanner import SecurityFinding, SecurityScanReport, scan_cassette_file, scan_trace
 from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
@@ -107,6 +108,7 @@ __all__ = [
     "mutate_tool_result",
     "patch_sdk_client",
     "read_cassette",
+    "render_pr_scorecard",
     "render_trace_html",
     "safe_serialize",
     "scan_cassette_file",
