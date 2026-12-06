@@ -196,43 +196,31 @@ def tool(
                     },
                 ):
                     t0 = time.perf_counter()
+                    captured_exc: Exception | None = None
+                    res: Any = None
                     try:
                         res = await fn(*args, **kwargs)
-                        latency_ms = (time.perf_counter() - t0) * 1000.0
-                        _record_tool_outcome(
-                            session,
-                            step_index,
-                            tool_name,
-                            side_effect,
-                            clean_args,
-                            clean_kwargs,
-                            canonical_text,
-                            req_hash,
-                            w_in,
-                            r_in,
-                            res,
-                            None,
-                            latency_ms,
-                        )
-                        return res
                     except Exception as exc:
-                        latency_ms = (time.perf_counter() - t0) * 1000.0
-                        _record_tool_outcome(
-                            session,
-                            step_index,
-                            tool_name,
-                            side_effect,
-                            clean_args,
-                            clean_kwargs,
-                            canonical_text,
-                            req_hash,
-                            w_in,
-                            r_in,
-                            None,
-                            exc,
-                            latency_ms,
-                        )
-                        raise
+                        captured_exc = exc
+                    latency_ms = (time.perf_counter() - t0) * 1000.0
+                    _record_tool_outcome(
+                        session,
+                        step_index,
+                        tool_name,
+                        side_effect,
+                        clean_args,
+                        clean_kwargs,
+                        canonical_text,
+                        req_hash,
+                        w_in,
+                        r_in,
+                        res,
+                        captured_exc,
+                        latency_ms,
+                    )
+                    if captured_exc is not None:
+                        raise captured_exc
+                    return res
 
             return async_wrapper  # type: ignore[return-value]
 
@@ -264,43 +252,31 @@ def tool(
                 },
             ):
                 t0 = time.perf_counter()
+                captured_exc: Exception | None = None
+                res: Any = None
                 try:
                     res = fn(*args, **kwargs)
-                    latency_ms = (time.perf_counter() - t0) * 1000.0
-                    _record_tool_outcome(
-                        session,
-                        step_index,
-                        tool_name,
-                        side_effect,
-                        clean_args,
-                        clean_kwargs,
-                        canonical_text,
-                        req_hash,
-                        w_in,
-                        r_in,
-                        res,
-                        None,
-                        latency_ms,
-                    )
-                    return res
                 except Exception as exc:
-                    latency_ms = (time.perf_counter() - t0) * 1000.0
-                    _record_tool_outcome(
-                        session,
-                        step_index,
-                        tool_name,
-                        side_effect,
-                        clean_args,
-                        clean_kwargs,
-                        canonical_text,
-                        req_hash,
-                        w_in,
-                        r_in,
-                        None,
-                        exc,
-                        latency_ms,
-                    )
-                    raise
+                    captured_exc = exc
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                _record_tool_outcome(
+                    session,
+                    step_index,
+                    tool_name,
+                    side_effect,
+                    clean_args,
+                    clean_kwargs,
+                    canonical_text,
+                    req_hash,
+                    w_in,
+                    r_in,
+                    res,
+                    captured_exc,
+                    latency_ms,
+                )
+                if captured_exc is not None:
+                    raise captured_exc
+                return res
 
         return sync_wrapper  # type: ignore[return-value]
 

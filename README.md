@@ -49,10 +49,13 @@ pytest
 ## CLI & Pytest CI Plugin
 
 ```bash
-# Analyze, verify, security-scan & launch Studio
+# Analyze, verify, security-scan, pack & score
 agentvcr report checkout-agent --json
 agentvcr verify checkout-agent
 agentvcr scan cassettes/checkout.json
+agentvcr pack cassettes/checkout.json -o cassettes/checkout.vcr.gz
+agentvcr verify-checksum cassettes/checkout.vcr.gz
+agentvcr scorecard baseline-v1 candidate-v2 -o scorecard.md
 agentvcr html checkout-agent -o timeline.html
 agentvcr studio --port 8765
 agentvcr diff checkout-agent checkout-agent-fixed
@@ -76,3 +79,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for RetryLab synergy, subsystem internals
 - [x] **Day 8:** FastAPI Time-Travel Studio Backend & Interactive Web Explorer (`agentvcr studio`)
 - [x] **Day 9:** Cassette Security Scanner (`agentvcr scan`) & Deterministic Agent Eval Assertions (`agentvcr.evals`)
 - [x] **Day 10:** `Dockerfile`, `.pre-commit-config.yaml`, Chaos+Evals Demo & `v0.3.0` Release
+- [x] **Day 11:** Multi-Agent Subtrace Correlation (`vcr.subagent`) & `BudgetConfig` Guardrails
+- [x] **Day 12:** Gzip `.vcr.gz` Compressed Cassettes, Schema Migration & SHA-256 Checksums (`pack` / `unpack` / `verify-checksum`)
+- [x] **Day 13:** What-If Counterfactual Replay Mutators (`StepMutator`, `mutate_tool_result`, `inject_tool_error`, `mutate_http_response`)
+- [x] **Day 14:** GitHub PR Markdown Regression Scorecard (`agentvcr scorecard`) & OTel Span JSON Exporter
+- [x] **Day 15:** `AsyncChaosReplayTransport`, Counterfactual Showcase & `v0.4.0` Release

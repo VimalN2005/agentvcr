@@ -41,8 +41,9 @@ Agent / LLM SDK (OpenAI, Anthropic, Gemini, LangChain, Custom)
    - OpenTelemetry spans: `agentvcr.session`, `agentvcr.llm_call`, `agentvcr.tool_call`.
    - Pytest CI integration via `@pytest.mark.vcr` and `--vcr-mode=auto|replay|record`.
    - Standalone HTML timeline export (`agentvcr html <trace>`) and FastAPI Time-Travel Studio (`agentvcr studio`).
-   - RetryLab Chaos Bridge (`ChaosReplayTransport`, `ReplayFaultRule`) for deterministic offline fault-injection during replay.
+   - RetryLab Chaos Bridge (`ChaosReplayTransport`, `AsyncChaosReplayTransport`, `ReplayFaultRule`) for deterministic offline fault-injection during replay.
    - Pre-commit Cassette Security Scanner (`agentvcr/scanner.py`) and Evaluation Assertions (`agentvcr/evals.py`).
+   - Multi-Agent Correlation (`agentvcr.subagent()`, `agent_role`, `parent_step_id`), Budget Guardrails (`BudgetConfig`), `.vcr.gz` Compressed Checksummed Cassettes (`agentvcr/cassettes.py`), What-If Counterfactual Mutators (`agentvcr/mutators.py`), and PR Markdown Scorecards (`agentvcr/reporting.py`).
 
 ## 3. Known Limitations & Mitigations
 

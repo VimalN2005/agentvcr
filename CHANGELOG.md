@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-07)
+
+- **Day 11 — Multi-Agent Correlation & Guardrails:** `AgentVCR.subagent(role)` context manager tracking `agent_role` & `parent_step_id`, plus `BudgetConfig` enforcement (`max_steps`, `max_cost_usd`, `max_latency_ms`) raising `BudgetExceededError`.
+- **Day 12 — Compressed Cassettes & Checksums:** `.vcr.gz` gzip compression, schema v1.0 → v1.1 migration, SHA-256 bundle checksums (`verify_cassette_checksum`), and CLI `pack` / `unpack` / `verify-checksum`.
+- **Day 13 — What-If Counterfactual Mutators:** `StepMutator`, `mutate_tool_result()`, `inject_tool_error()`, `mutate_http_response()` for in-memory counterfactual replay without altering SQLite traces.
+- **Day 14 — PR Regression Scorecard & OTel Span Exporter:** `render_pr_scorecard()` + `agentvcr scorecard` CLI command, and `export_trace_otel_spans()` OTLP-compatible JSON exporter with subagent parent correlation.
+- **Day 15 — Async Chaos & Polish:** `AsyncChaosReplayTransport`, `examples/day11_15_counterfactual_demo.py`, and `v0.4.0` release.
+
 ## 0.3.0 (2026-12-04)
 
 - **Day 7 — RetryLab Chaos-Replay & SDK Wrappers:** `ChaosReplayTransport`, `ReplayFaultRule`, `patch_sdk_client()`, `wrap_httpx_client()`, and `build_fork_tree()` / `compare_traces()`.
