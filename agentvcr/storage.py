@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from agentvcr.cassettes import read_cassette, write_cassette
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.models import RecordedStep, TraceMetadata
 
@@ -226,24 +227,19 @@ class TraceStore:
             return cur.rowcount > 0
 
     def export_json(self, trace_id_or_name: str, out_path: str | Path) -> Path:
-        """Export a trace and all its steps to a portable JSON cassette file."""
+        """Export a trace and all its steps to a portable JSON or `.vcr.gz` cassette file."""
         meta, steps = self.get_trace(trace_id_or_name)
-        dest = Path(out_path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        bundle = {
-            "schema_version": "1.0",
-            "trace": meta.model_dump(mode="json"),
-            "steps": [s.model_dump(mode="json") for s in steps],
-        }
-        dest.write_text(json.dumps(bundle, indent=2, ensure_ascii=False), encoding="utf-8")
-        return dest
+        return write_cassette(meta, steps, out_path)
 
-    def import_json(self, in_path: str | Path, *, overwrite: bool = False) -> TraceMetadata:
-        """Import a portable JSON cassette file into SQLite."""
-        src = Path(in_path)
-        bundle = json.loads(src.read_text(encoding="utf-8"))
-        meta = TraceMetadata.model_validate(bundle["trace"])
-        steps = [RecordedStep.model_validate(item) for item in bundle["steps"]]
+    def import_json(
+        self,
+        in_path: str | Path,
+        *,
+        overwrite: bool = False,
+        verify_checksum: bool = True,
+    ) -> TraceMetadata:
+        """Import a portable `.json` or `.vcr.gz` cassette file into SQLite."""
+        meta, steps, _ = read_cassette(in_path, verify_checksum=verify_checksum)
 
         with self._lock:
             existing = self._conn.execute(

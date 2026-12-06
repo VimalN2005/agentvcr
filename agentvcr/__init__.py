@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from agentvcr.analytics import TraceReport, analyze_trace
+from agentvcr.cassettes import read_cassette, verify_cassette_checksum, write_cassette
 from agentvcr.context import AgentVCR
 from agentvcr.diffing import ForkNode, build_fork_tree, compare_traces
 from agentvcr.evals import (
@@ -95,12 +96,15 @@ __all__ = [
     "compare_traces",
     "get_active_session",
     "patch_sdk_client",
+    "read_cassette",
     "render_trace_html",
     "safe_serialize",
     "scan_cassette_file",
     "scan_trace",
     "tool",
+    "verify_cassette_checksum",
     "wrap_async_httpx_client",
     "wrap_httpx_client",
+    "write_cassette",
     "write_trace_html",
 ]
