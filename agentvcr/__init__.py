@@ -54,12 +54,14 @@ from agentvcr.mutators import (
     mutate_tool_result,
 )
 from agentvcr.otel import export_trace_otel_spans
+from agentvcr.proxy import ReplayProxyEngine, create_proxy_app
 from agentvcr.redactor import SecretRedactor
 from agentvcr.reporting import render_pr_scorecard
 from agentvcr.scanner import SecurityFinding, SecurityScanReport, scan_cassette_file, scan_trace
 from agentvcr.serializer import safe_serialize
 from agentvcr.session import ActiveVCRSession, get_active_session
 from agentvcr.storage import TraceStore
+from agentvcr.suite import SuiteAuditReport, TraceAuditItem, audit_all_traces
 from agentvcr.tools import tool
 from agentvcr.transport import (
     AgentVCRRequestsAdapter,
@@ -95,6 +97,7 @@ __all__ = [
     "RedactionConfig",
     "ReplayFaultRule",
     "ReplayMatch",
+    "ReplayProxyEngine",
     "SecretRedactor",
     "SecurityFinding",
     "SecurityScanReport",
@@ -102,6 +105,8 @@ __all__ = [
     "SideEffectBlockedError",
     "StepMutator",
     "StepReplayMissError",
+    "SuiteAuditReport",
+    "TraceAuditItem",
     "TraceMetadata",
     "TraceNotFoundError",
     "TraceReport",
@@ -112,8 +117,10 @@ __all__ = [
     "assert_no_live_calls",
     "assert_no_prompt_drift",
     "assert_tool_sequence",
+    "audit_all_traces",
     "build_fork_tree",
     "compare_traces",
+    "create_proxy_app",
     "export_trace_otel_spans",
     "freeze_determinism",
     "get_active_session",

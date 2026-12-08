@@ -15,9 +15,11 @@ from agentvcr.analytics import analyze_trace
 from agentvcr.cassettes import read_cassette, write_cassette
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
+from agentvcr.models import MatchMode
 from agentvcr.reporting import render_pr_scorecard
 from agentvcr.scanner import scan_cassette_file, scan_trace
 from agentvcr.storage import TraceStore
+from agentvcr.suite import audit_all_traces
 from agentvcr.viewer import write_trace_html
 
 app = typer.Typer(
@@ -477,6 +479,62 @@ def scorecard_cmd(
         console.print(f"[green]Wrote PR scorecard to {output}[/green]")
     else:
         typer.echo(md)
+
+
+@app.command("proxy")
+def launch_proxy(
+    trace: str = typer.Argument(..., help="Trace ID or name to serve over HTTP."),
+    host: str = typer.Option("127.0.0.1", "--host", help="Host interface to bind."),
+    port: int = typer.Option(8787, "--port", help="Port for replay proxy server."),
+    match_mode: MatchMode = typer.Option(MatchMode.HYBRID, "--match", help="Replay matching mode."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Start a local HTTP replay proxy for non-Python agents (Node, Go, curl)."""
+    try:
+        import uvicorn
+    except ImportError as exc:
+        console.print("[red]uvicorn is required to launch Proxy (`pip install agentvcr[studio]`).[/red]")
+        raise typer.Exit(code=1) from exc
+
+    from agentvcr.proxy import create_proxy_app
+
+    proxy_app = create_proxy_app(db_path=db, trace_id_or_name=trace, match_mode=match_mode)
+    console.print(f"[cyan]Serving replay proxy for '{trace}' at http://{host}:{port}[/cyan]")
+    uvicorn.run(proxy_app, host=host, port=port)
+
+
+@app.command("audit-all")
+def audit_all_cmd(
+    max_cost_usd: float | None = typer.Option(None, "--max-cost", help="Optional max USD cost per trace."),
+    skip_security: bool = typer.Option(False, "--skip-security", help="Skip secret/PII scan."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Batch-audit all traces in SQLite for integrity, security, and cost budgets."""
+    store = TraceStore(db)
+    try:
+        report = audit_all_traces(store, max_cost_usd=max_cost_usd, check_security=not skip_security)
+    finally:
+        store.close()
+
+    table = Table(title=f"AgentVCR Batch Audit ({report.passed_traces}/{report.total_traces} passed)")
+    table.add_column("Trace", style="cyan")
+    table.add_column("Steps", justify="right")
+    table.add_column("Cost ($)", justify="right")
+    table.add_column("Status")
+    table.add_column("Issues", style="yellow")
+
+    for item in report.items:
+        status = "[green]PASS[/green]" if item.passed else "[red]FAIL[/red]"
+        table.add_row(
+            item.name,
+            str(item.steps),
+            f"{item.cost_usd:.5f}",
+            status,
+            ", ".join(item.issues) or "-",
+        )
+    console.print(table)
+    if not report.all_passed:
+        raise typer.Exit(code=1)
 
 
 @app.command("stats")
