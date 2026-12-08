@@ -5,6 +5,11 @@ from __future__ import annotations
 from agentvcr.analytics import TraceReport, analyze_trace
 from agentvcr.cassettes import read_cassette, verify_cassette_checksum, write_cassette
 from agentvcr.context import AgentVCR
+from agentvcr.determinism import (
+    DeterministicClock,
+    DeterministicUUIDGenerator,
+    freeze_determinism,
+)
 from agentvcr.diffing import ForkNode, build_fork_tree, compare_traces
 from agentvcr.evals import (
     assert_cost_under,
@@ -22,6 +27,7 @@ from agentvcr.exceptions import (
     StepReplayMissError,
     TraceNotFoundError,
 )
+from agentvcr.integrations import AgentVCRCallbackHandler, wrap_tool_registry
 from agentvcr.middleware import (
     AsyncChaosReplayTransport,
     ChaosReplayTransport,
@@ -68,6 +74,7 @@ __all__ = [
     "__version__",
     "ActiveVCRSession",
     "AgentVCR",
+    "AgentVCRCallbackHandler",
     "AgentVCRError",
     "AgentVCRRequestsAdapter",
     "AgentVCRTransport",
@@ -76,6 +83,8 @@ __all__ = [
     "BudgetConfig",
     "BudgetExceededError",
     "ChaosReplayTransport",
+    "DeterministicClock",
+    "DeterministicUUIDGenerator",
     "EventType",
     "ForkNode",
     "MatchMode",
@@ -106,6 +115,7 @@ __all__ = [
     "build_fork_tree",
     "compare_traces",
     "export_trace_otel_spans",
+    "freeze_determinism",
     "get_active_session",
     "inject_tool_error",
     "mutate_http_response",
@@ -121,6 +131,7 @@ __all__ = [
     "verify_cassette_checksum",
     "wrap_async_httpx_client",
     "wrap_httpx_client",
+    "wrap_tool_registry",
     "write_cassette",
     "write_trace_html",
 ]
