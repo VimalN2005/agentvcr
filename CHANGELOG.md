@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-12-08)
+
+- **Day 16 — Determinism & Framework Adapters:** `freeze_determinism()` (`DeterministicClock`, `DeterministicUUIDGenerator`, seeded PRNG), `wrap_tool_registry()`, and `AgentVCRCallbackHandler`.
+- **Day 17 — Polyglot Replay Proxy & Batch Suite Auditor:** `ReplayProxyEngine` + `create_proxy_app()` (`agentvcr proxy`) for non-Python agents, plus `audit_all_traces()` (`agentvcr audit-all`) for batch integrity/security/budget auditing.
+- **Day 18 — API Contract & Release Polish:** `examples/day16_18_polyglot_and_determinism_demo.py`, `tests/test_packaging_and_api.py`, and `v0.5.0` release.
+
 ## 0.4.0 (2026-12-07)
 
 - **Day 11 — Multi-Agent Correlation & Guardrails:** `AgentVCR.subagent(role)` context manager tracking `agent_role` & `parent_step_id`, plus `BudgetConfig` enforcement (`max_steps`, `max_cost_usd`, `max_latency_ms`) raising `BudgetExceededError`.

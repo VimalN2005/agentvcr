@@ -44,6 +44,7 @@ Agent / LLM SDK (OpenAI, Anthropic, Gemini, LangChain, Custom)
    - RetryLab Chaos Bridge (`ChaosReplayTransport`, `AsyncChaosReplayTransport`, `ReplayFaultRule`) for deterministic offline fault-injection during replay.
    - Pre-commit Cassette Security Scanner (`agentvcr/scanner.py`) and Evaluation Assertions (`agentvcr/evals.py`).
    - Multi-Agent Correlation (`agentvcr.subagent()`, `agent_role`, `parent_step_id`), Budget Guardrails (`BudgetConfig`), `.vcr.gz` Compressed Checksummed Cassettes (`agentvcr/cassettes.py`), What-If Counterfactual Mutators (`agentvcr/mutators.py`), and PR Markdown Scorecards (`agentvcr/reporting.py`).
+   - Determinism Freezing & Framework Adapters (`agentvcr/determinism.py`, `agentvcr/integrations.py`), Polyglot HTTP Replay Proxy (`agentvcr/proxy.py`), and Batch Suite Auditor (`agentvcr/suite.py`).
 
 ## 3. Known Limitations & Mitigations
 

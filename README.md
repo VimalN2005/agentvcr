@@ -56,6 +56,8 @@ agentvcr scan cassettes/checkout.json
 agentvcr pack cassettes/checkout.json -o cassettes/checkout.vcr.gz
 agentvcr verify-checksum cassettes/checkout.vcr.gz
 agentvcr scorecard baseline-v1 candidate-v2 -o scorecard.md
+agentvcr audit-all
+agentvcr proxy checkout-agent --port 8787
 agentvcr html checkout-agent -o timeline.html
 agentvcr studio --port 8765
 agentvcr diff checkout-agent checkout-agent-fixed
@@ -84,3 +86,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for RetryLab synergy, subsystem internals
 - [x] **Day 13:** What-If Counterfactual Replay Mutators (`StepMutator`, `mutate_tool_result`, `inject_tool_error`, `mutate_http_response`)
 - [x] **Day 14:** GitHub PR Markdown Regression Scorecard (`agentvcr scorecard`) & OTel Span JSON Exporter
 - [x] **Day 15:** `AsyncChaosReplayTransport`, Counterfactual Showcase & `v0.4.0` Release
+- [x] **Day 16:** Determinism Freezing (`freeze_determinism`), `wrap_tool_registry()` & `AgentVCRCallbackHandler`
+- [x] **Day 17:** Polyglot HTTP Replay Proxy (`agentvcr proxy`) & Batch Suite Auditor (`agentvcr audit-all`)
+- [x] **Day 18:** Polyglot Showcase, Public API Contract Tests & `v0.5.0` Release
