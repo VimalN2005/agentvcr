@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 285" width="860" height="285" role="img" aria-label="AgentVCR Terminal Replay Demo">
+  <rect width="860" height="285" rx="12" fill="#020617" stroke="#334155" stroke-width="2"/>
+  <circle cx="24" cy="20" r="6" fill="#ef4444"/>
+  <circle cx="44" cy="20" r="6" fill="#f59e0b"/>
+  <circle cx="64" cy="20" r="6" fill="#22c55e"/>
+  <text x="430" y="24" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="12" text-anchor="middle">agentvcr — Time-Travel Fork &amp; Deterministic Replay</text>
+  <line x1="0" y1="38" x2="860" y2="38" stroke="#1e293b"/>
+  <g font-family="ui-monospace, monospace" font-size="13">
+    <text x="24" y="66" fill="#38bdf8">$ python examples/full_agent_showcase.py</text>
+    <text x="24" y="94" fill="#cbd5e1">[Record] steps=5, redactions=4 (Authorization + PII masked before SQLite)</text>
+    <text x="24" y="120" fill="#4ade80">[Replay] steps=5, saved=$0.00330, side_effects=[]  &lt;-- 0ms network, 0 Stripe charges</text>
+    <text x="24" y="146" fill="#fbbf24">[Drift]  PromptDriftError at step 3 (messages[0].content diff captured)</text>
+    <text x="24" y="172" fill="#c084fc">[Fork]   from_step=3 -&gt; replayed=3 (ms), live=2 (new branch: prod-order-fixed)</text>
+    <text x="24" y="198" fill="#38bdf8">$ agentvcr audit-all &amp;&amp; agentvcr scorecard prod-order prod-order-fixed</text>
+    <text x="24" y="226" fill="#4ade80">PASS  2/2 traces | 0 security leaks | SHA-256 checksum VALID</text>
+    <text x="24" y="256" fill="#94a3b8">HTML timeline: timeline.html | Studio: http://127.0.0.1:8765</text>
+  </g>
+</svg>

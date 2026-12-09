@@ -84,6 +84,10 @@ def create_studio_app(db_path: str | Path = ".agentvcr/traces.db") -> FastAPI:
     def studio_index() -> str:
         return _STUDIO_HTML
 
+    @app.get("/api/health")
+    def api_health() -> dict[str, str]:
+        return {"status": "ok", "db_path": str(resolved_db)}
+
     @app.get("/api/traces")
     def api_list_traces(
         limit: int = 50,

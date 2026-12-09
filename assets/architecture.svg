@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-label="AgentVCR Architecture Diagram">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="920" height="340" rx="14" fill="url(#bg)" stroke="#1e293b" stroke-width="2"/>
+  <text x="460" y="34" fill="#38bdf8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" text-anchor="middle">AgentVCR — Deterministic Replay &amp; Time-Travel Architecture</text>
+
+  <!-- Left: Agent & SDKs -->
+  <rect x="30" y="65" width="210" height="215" rx="10" fill="#1e293b" stroke="#334155"/>
+  <text x="135" y="92" fill="#f8fafc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" text-anchor="middle">AI Agent / SDK</text>
+  <rect x="48" y="110" width="174" height="36" rx="6" fill="#0f172a" stroke="#38bdf8"/>
+  <text x="135" y="133" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="12" text-anchor="middle">OpenAI / Anthropic / httpx</text>
+  <rect x="48" y="158" width="174" height="36" rx="6" fill="#0f172a" stroke="#f59e0b"/>
+  <text x="135" y="181" fill="#fde68a" font-family="ui-monospace, monospace" font-size="12" text-anchor="middle">@tool(side_effect=True)</text>
+  <rect x="48" y="206" width="174" height="36" rx="6" fill="#0f172a" stroke="#a78bfa"/>
+  <text x="135" y="229" fill="#ddd6fe" font-family="ui-monospace, monospace" font-size="12" text-anchor="middle">session.checkpoint()</text>
+
+  <!-- Center: Interception Engine -->
+  <rect x="300" y="65" width="310" height="215" rx="10" fill="#1e293b" stroke="url(#accent)" stroke-width="2"/>
+  <text x="455" y="92" fill="#38bdf8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" text-anchor="middle">AgentVCR Interception Engine</text>
+  <text x="455" y="118" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">1. SecretRedactor (API keys, PII, Headers)</text>
+  <text x="455" y="142" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">2. SafeSerializer (Pydantic + Stream Guard)</text>
+  <text x="455" y="166" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">3. SHA-256 Hash + Fuzzy / Drift Diff</text>
+  <rect x="322" y="186" width="266" height="34" rx="6" fill="#064e3b" stroke="#10b981"/>
+  <text x="455" y="208" fill="#a7f3d0" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">Time-Travel Fork: 0..N-1 Replay | N+ Live</text>
+  <rect x="322" y="230" width="266" height="34" rx="6" fill="#3b0764" stroke="#c084fc"/>
+  <text x="455" y="252" fill="#f3e8ff" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">RetryLab Chaos Bridge + What-If Mutators</text>
+
+  <!-- Right: Storage & Outputs -->
+  <rect x="670" y="65" width="220" height="215" rx="10" fill="#1e293b" stroke="#334155"/>
+  <text x="780" y="92" fill="#f8fafc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" text-anchor="middle">Persistence &amp; CI</text>
+  <rect x="688" y="110" width="184" height="34" rx="6" fill="#0f172a" stroke="#22c55e"/>
+  <text x="780" y="132" fill="#bbf7d0" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">SQLite WAL + .vcr.gz</text>
+  <rect x="688" y="154" width="184" height="34" rx="6" fill="#0f172a" stroke="#38bdf8"/>
+  <text x="780" y="176" fill="#bae6fd" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">Pytest CI (@pytest.mark.vcr)</text>
+  <rect x="688" y="198" width="184" height="34" rx="6" fill="#0f172a" stroke="#f472b6"/>
+  <text x="780" y="220" fill="#fbcfe8" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">FastAPI Studio + Polyglot Proxy</text>
+  <rect x="688" y="242" width="184" height="28" rx="6" fill="#0f172a" stroke="#94a3b8"/>
+  <text x="780" y="260" fill="#e2e8f0" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">OTel Spans + PR Scorecard</text>
+
+  <!-- Arrows -->
+  <line x1="240" y1="172" x2="296" y2="172" stroke="#38bdf8" stroke-width="2.5"/>
+  <polygon points="296,167 305,172 296,177" fill="#38bdf8"/>
+  <line x1="610" y1="172" x2="666" y2="172" stroke="#818cf8" stroke-width="2.5"/>
+  <polygon points="666,167 675,172 666,177" fill="#818cf8"/>
+
+  <text x="460" y="316" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">Zero API Cost Offline Replay · Zero Destructive Side-Effects · Built on RetryLab Transport Architecture</text>
+</svg>
