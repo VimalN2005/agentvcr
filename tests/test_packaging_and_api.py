@@ -11,7 +11,7 @@ from agentvcr.cli.main import app
 
 
 def test_public_api_exports_and_py_typed() -> None:
-    assert agentvcr.__version__ == "0.5.0"
+    assert agentvcr.__version__ == "1.0.0"
     for symbol in agentvcr.__all__:
         assert hasattr(agentvcr, symbol), f"Missing exported symbol: {symbol}"
 
@@ -40,6 +40,9 @@ def test_cli_help_lists_all_subcommands() -> None:
         "studio",
         "proxy",
         "audit-all",
+        "debug",
+        "compact",
+        "dataset",
         "stats",
         "doctor",
     ):

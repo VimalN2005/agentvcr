@@ -236,10 +236,11 @@ class TraceStore:
     def compact(self) -> dict[str, int]:
         """Checkpoint WAL and run SQLite VACUUM to reclaim freed disk space."""
         with self._lock:
-            before = self.db_path.stat().st_size if self.db_path.exists() else 0
             self._conn.commit()
             self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            before = self.db_path.stat().st_size if self.db_path.exists() else 0
             self._conn.execute("VACUUM;")
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
             after = self.db_path.stat().st_size if self.db_path.exists() else 0
             return {
                 "bytes_before": before,

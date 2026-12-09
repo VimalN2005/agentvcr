@@ -78,7 +78,7 @@ from agentvcr.transport import (
 )
 from agentvcr.viewer import render_trace_html, write_trace_html
 
-__version__ = "0.5.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "__version__",

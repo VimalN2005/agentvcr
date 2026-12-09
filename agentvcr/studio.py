@@ -77,7 +77,7 @@ _STUDIO_HTML = """<!doctype html>
 
 def create_studio_app(db_path: str | Path = ".agentvcr/traces.db") -> FastAPI:
     """Create a FastAPI Time-Travel Studio app backed by a SQLite TraceStore."""
-    app = FastAPI(title="AgentVCR Time-Travel Studio", version="0.3.0")
+    app = FastAPI(title="AgentVCR Time-Travel Studio", version="1.0.0")
     resolved_db = Path(db_path)
 
     @app.get("/", response_class=HTMLResponse)

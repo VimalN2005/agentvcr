@@ -113,7 +113,7 @@ def create_proxy_app(
         match_mode=match_mode,
         min_similarity=min_similarity,
     )
-    app = FastAPI(title=f"AgentVCR Replay Proxy ({engine.meta.name})", version="0.5.0")
+    app = FastAPI(title=f"AgentVCR Replay Proxy ({engine.meta.name})", version="1.0.0")
     app.state.proxy_engine = engine
 
     @app.get("/_agentvcr/health")

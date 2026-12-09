@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentvcr"
-version = "0.5.0"
+version = "1.0.0"
 description = "Deterministic AI Agent Replay, Time-Travel Debugging & Regression Testing Engine for Python"
 readme = "README.md"
 requires-python = ">=3.10"
