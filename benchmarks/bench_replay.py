@@ -64,4 +64,8 @@ def run_benchmark(num_steps: int = 10, simulated_llm_delay_s: float = 0.01) -> d
 
 
 if __name__ == "__main__":
-    print(json.dumps(run_benchmark(), indent=2))
+    suite = {
+        "small_10_steps": run_benchmark(num_steps=10, simulated_llm_delay_s=0.01),
+        "medium_25_steps": run_benchmark(num_steps=25, simulated_llm_delay_s=0.005),
+    }
+    print(json.dumps(suite, indent=2))
