@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+from typing import Any
+
 from agentvcr.analytics import analyze_trace
 from agentvcr.diffing import compare_traces
 from agentvcr.scanner import scan_trace
 from agentvcr.storage import TraceStore
+from agentvcr.suite import SuiteAuditReport
 
 
 def render_pr_scorecard(
@@ -48,3 +52,40 @@ def render_pr_scorecard(
         for item in drifted[:10]:
             lines.append(f"- Step `{item['step_index']}`: **{item['status']}**")
     return "\n".join(lines)
+
+
+def render_junit_xml(report: SuiteAuditReport, *, suite_name: str = "agentvcr") -> str:
+    """Render a JUnit XML document from a SuiteAuditReport for CI pipelines."""
+    root = ET.Element(
+        "testsuite",
+        attrib={
+            "name": suite_name,
+            "tests": str(report.total_traces),
+            "failures": str(report.failed_traces),
+        },
+    )
+    for item in report.items:
+        tc = ET.SubElement(
+            root,
+            "testcase",
+            attrib={
+                "classname": suite_name,
+                "name": f"{item.name} ({item.trace_id})",
+                "time": "0.001",
+            },
+        )
+        if not item.passed:
+            fail = ET.SubElement(tc, "failure", attrib={"message": "; ".join(item.issues)})
+            fail.text = "\n".join(item.issues)
+    return ET.tostring(root, encoding="unicode")
+
+
+def summarize_vcr_test_runs(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize Pytest VCR session metrics across a test run."""
+    return {
+        "tests_recorded_or_replayed": len(entries),
+        "total_replayed_steps": sum(int(e.get("replayed_steps", 0)) for e in entries),
+        "total_live_steps": sum(int(e.get("live_steps", 0)) for e in entries),
+        "total_saved_cost_usd": round(sum(float(e.get("saved_cost_usd", 0.0)) for e in entries), 6),
+        "entries": entries,
+    }
