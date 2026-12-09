@@ -139,12 +139,14 @@ class AgentVCR:
         target_hosts: list[str] | None = None,
         block_unrecorded_side_effects: bool = True,
         budget: BudgetConfig | None = None,
+        ignore_fields: list[str] | None = None,
     ) -> None:
         self.store = TraceStore(db_path=db_path)
         self.redactor = SecretRedactor(redaction)
         self.target_hosts = target_hosts
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
         self.budget = budget
+        self.ignore_fields = ignore_fields or []
 
     def close(self) -> None:
         self.store.close()
@@ -174,6 +176,7 @@ class AgentVCR:
             redactor=self.redactor,
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
             budget=budget or self.budget,
+            ignore_fields=self.ignore_fields,
         )
         token = _ACTIVE_SESSION.set(session)
         if patch_http:
@@ -218,6 +221,7 @@ class AgentVCR:
             block_unrecorded_side_effects=self.block_unrecorded_side_effects,
             budget=budget or self.budget,
             mutators=mutators,
+            ignore_fields=self.ignore_fields,
         )
         token = _ACTIVE_SESSION.set(session)
         if patch_http:

@@ -122,6 +122,7 @@ def _match_http_step(
         url=url,
         headers=clean_headers,
         body=clean_body,
+        extra_ignore_fields=session.ignore_fields,
     )
     return match_recorded_step(
         all_steps=session.recorded_steps,
@@ -173,6 +174,7 @@ def _finalize_recorded_http_step(
         url=url,
         headers=clean_req_headers,
         body=clean_req_body,
+        extra_ignore_fields=session.ignore_fields,
     )
 
     step = RecordedStep(

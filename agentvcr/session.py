@@ -39,6 +39,7 @@ class ActiveVCRSession:
         block_unrecorded_side_effects: bool = True,
         budget: BudgetConfig | None = None,
         mutators: list[StepMutator] | None = None,
+        ignore_fields: list[str] | None = None,
     ) -> None:
         self.mode = mode
         self.store = store
@@ -51,6 +52,7 @@ class ActiveVCRSession:
         self.block_unrecorded_side_effects = block_unrecorded_side_effects
         self.budget = budget
         self.mutators: list[StepMutator] = mutators or []
+        self.ignore_fields: list[str] = ignore_fields or []
 
         self._lock = threading.RLock()
         self._next_step_index = 0

@@ -47,6 +47,25 @@ def _strip_volatile_fields(data: Any, volatile_fields: frozenset[str]) -> Any:
     return data
 
 
+def _tokenize_canonical(text: str) -> set[str]:
+    return {tok for tok in text.replace('"', " ").replace(",", " ").split() if len(tok) > 1}
+
+
+def compute_semantic_similarity(canonical_a: str, canonical_b: str) -> float:
+    """Blend SequenceMatcher ratio with token-level Jaccard overlap for prompt drift resilience."""
+    if canonical_a == canonical_b:
+        return 1.0
+    if not canonical_a or not canonical_b:
+        return 0.0
+    seq_score = difflib.SequenceMatcher(None, canonical_a, canonical_b).ratio()
+    toks_a = _tokenize_canonical(canonical_a)
+    toks_b = _tokenize_canonical(canonical_b)
+    if not toks_a or not toks_b:
+        return seq_score
+    jaccard = len(toks_a & toks_b) / len(toks_a | toks_b)
+    return 0.65 * seq_score + 0.35 * jaccard
+
+
 def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -59,11 +78,15 @@ def canonicalize_http_request(
     *,
     volatile_headers: frozenset[str] = DEFAULT_VOLATILE_HEADERS,
     volatile_fields: frozenset[str] = DEFAULT_VOLATILE_BODY_FIELDS,
+    extra_ignore_fields: list[str] | tuple[str, ...] | None = None,
     include_headers_in_hash: bool = False,
 ) -> tuple[str, str]:
     """Produce canonical JSON representation and SHA-256 hash for an outbound HTTP/LLM call."""
     safe_body, _ = safe_serialize(body)
-    clean_body = _strip_volatile_fields(safe_body, volatile_fields)
+    merged_volatile = (
+        volatile_fields | frozenset(extra_ignore_fields) if extra_ignore_fields else volatile_fields
+    )
+    clean_body = _strip_volatile_fields(safe_body, merged_volatile)
     payload: dict[str, Any] = {
         "kind": "llm_http",
         "method": method.upper(),
@@ -113,11 +136,7 @@ def canonicalize_checkpoint(name: str, state: Any) -> tuple[str, str]:
 
 def compute_similarity(canonical_a: str, canonical_b: str) -> float:
     """Compute normalized similarity score [0.0, 1.0] between two canonical request texts."""
-    if canonical_a == canonical_b:
-        return 1.0
-    if not canonical_a or not canonical_b:
-        return 0.0
-    return difflib.SequenceMatcher(None, canonical_a, canonical_b).ratio()
+    return compute_semantic_similarity(canonical_a, canonical_b)
 
 
 def _diff_json_objects(expected: Any, actual: Any, prefix: str = "$") -> list[str]:
