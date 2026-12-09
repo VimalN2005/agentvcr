@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -211,6 +212,40 @@ class TraceStore:
             self._conn.executemany("DELETE FROM traces WHERE trace_id = ?", ids)
             self._conn.commit()
             return len(ids)
+
+    def prune_older_than(self, *, days: float) -> int:
+        """Delete traces older than `days` days relative to UTC now."""
+        if days < 0:
+            raise ValueError("days must be >= 0")
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        with self._lock:
+            rows = self._conn.execute("SELECT trace_id, created_at FROM traces").fetchall()
+            to_delete: list[tuple[str]] = []
+            for row in rows:
+                ts = datetime.fromisoformat(row["created_at"])
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                if ts < cutoff:
+                    to_delete.append((row["trace_id"],))
+            if not to_delete:
+                return 0
+            self._conn.executemany("DELETE FROM traces WHERE trace_id = ?", to_delete)
+            self._conn.commit()
+            return len(to_delete)
+
+    def compact(self) -> dict[str, int]:
+        """Checkpoint WAL and run SQLite VACUUM to reclaim freed disk space."""
+        with self._lock:
+            before = self.db_path.stat().st_size if self.db_path.exists() else 0
+            self._conn.commit()
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            self._conn.execute("VACUUM;")
+            after = self.db_path.stat().st_size if self.db_path.exists() else 0
+            return {
+                "bytes_before": before,
+                "bytes_after": after,
+                "bytes_reclaimed": max(0, before - after),
+            }
 
     def delete_trace(self, trace_id_or_name: str) -> bool:
         """Delete a trace by ID or latest matching name."""

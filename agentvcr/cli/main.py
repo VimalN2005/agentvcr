@@ -568,6 +568,31 @@ def debug_trace_cmd(
     )
 
 
+@app.command("compact")
+def compact_db_cmd(
+    keep_latest: int | None = typer.Option(None, "--keep-latest", help="Prune traces beyond N newest."),
+    older_than_days: float | None = typer.Option(None, "--older-than-days", help="Prune traces older than N days."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Prune old traces and VACUUM the SQLite trace store to reclaim disk space."""
+    store = TraceStore(db)
+    removed = 0
+    try:
+        if keep_latest is not None:
+            removed += store.prune(keep_latest=keep_latest)
+        if older_than_days is not None:
+            removed += store.prune_older_than(days=older_than_days)
+        res = store.compact()
+    finally:
+        store.close()
+
+    console.print(
+        f"[green]Compacted {db}:[/green] removed={removed} trace(s), "
+        f"before={res['bytes_before']}B -> after={res['bytes_after']}B "
+        f"(reclaimed {res['bytes_reclaimed']}B)"
+    )
+
+
 @app.command("stats")
 def show_stats(db: Path = DB_OPTION) -> None:
     """Show aggregate trace counts, recorded API cost, and latency."""
