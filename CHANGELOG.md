@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0 (2026-12-09) — General Availability (30-Day Sprint Complete)
+
+- **Day 19 — Semantic Drift & Field Ignores:** Configurable `ignore_fields` in canonical hashing and blended `compute_semantic_similarity()` (SequenceMatcher + token Jaccard).
+- **Day 20 — Timing Playback Profiles:** `ReplayTimingMode` (`INSTANT`, `RECORDED`, `SCALED` with `time_scale`).
+- **Day 21 — Interactive Time-Travel Debugger:** `TimeTravelDebugger` cursor (`step_next`, `step_back`, `jump_to`, `override_current`) and `agentvcr debug` CLI.
+- **Days 22–23 — Polyglot SDKs:** Lightweight zero-dependency TypeScript (`sdk/ts`) and Go (`sdk/go`) clients for `agentvcr proxy`.
+- **Day 24 — Storage Compaction & Age Retention:** `TraceStore.prune_older_than()`, `TraceStore.compact()` (`VACUUM`), and `agentvcr compact` CLI.
+- **Day 25 — CI Telemetry & JUnit XML:** Pytest `--vcr-report=<path.json>` artifact output and `render_junit_xml()`.
+- **Day 26 — Cassette Merge & Golden Datasets:** `merge_cassettes()`, `export_golden_jsonl()`, and `agentvcr dataset` CLI.
+- **Days 27–30 — Visual Assets, Stress Tests, Docs & GA Release:** SVG architecture & terminal diagrams, Studio `/api/health`, concurrent SQLite stress tests, `docs/COOKBOOK.md`, `docs/LIMITATIONS.md`, and flagship GA `README.md`.
+
 ## 0.5.0 (2026-12-08)
 
 - **Day 16 — Determinism & Framework Adapters:** `freeze_determinism()` (`DeterministicClock`, `DeterministicUUIDGenerator`, seeded PRNG), `wrap_tool_registry()`, and `AgentVCRCallbackHandler`.
