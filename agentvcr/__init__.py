@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from agentvcr.analytics import TraceReport, analyze_trace
-from agentvcr.cassettes import read_cassette, verify_cassette_checksum, write_cassette
+from agentvcr.cassettes import (
+    export_golden_jsonl,
+    merge_cassettes,
+    read_cassette,
+    verify_cassette_checksum,
+    write_cassette,
+)
 from agentvcr.context import AgentVCR
 from agentvcr.debugger import TimeTravelDebugger
 from agentvcr.determinism import (
@@ -125,10 +131,12 @@ __all__ = [
     "build_fork_tree",
     "compare_traces",
     "create_proxy_app",
+    "export_golden_jsonl",
     "export_trace_otel_spans",
     "freeze_determinism",
     "get_active_session",
     "inject_tool_error",
+    "merge_cassettes",
     "mutate_http_response",
     "mutate_tool_result",
     "patch_sdk_client",

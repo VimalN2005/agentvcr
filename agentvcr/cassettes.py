@@ -6,9 +6,12 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from agentvcr.models import RecordedStep, TraceMetadata
+from agentvcr.models import EventType, RecordedStep, TraceMetadata
+
+if TYPE_CHECKING:
+    from agentvcr.storage import TraceStore
 
 CURRENT_SCHEMA_VERSION = "1.1"
 
@@ -91,3 +94,72 @@ def read_cassette(
     meta = TraceMetadata.model_validate(migrated["trace"])
     steps = [RecordedStep.model_validate(item) for item in migrated["steps"]]
     return meta, steps, migrated
+
+
+def merge_cassettes(
+    paths: list[str | Path],
+    *,
+    name: str = "merged-trace",
+    agent_name: str = "merged",
+) -> tuple[TraceMetadata, list[RecordedStep]]:
+    """Combine steps from multiple cassette files into one re-indexed trace bundle."""
+    merged_steps: list[RecordedStep] = []
+    total_cost = 0.0
+    total_latency = 0.0
+
+    for path in paths:
+        _, steps, _ = read_cassette(path, verify_checksum=True)
+        for step in steps:
+            idx = len(merged_steps)
+            merged_steps.append(step.model_copy(update={"step_index": idx}))
+            total_cost += step.cost_usd
+            total_latency += step.latency_ms
+
+    meta = TraceMetadata(
+        name=name,
+        agent_name=agent_name,
+        total_steps=len(merged_steps),
+        total_cost_usd=round(total_cost, 6),
+        total_latency_ms=round(total_latency, 3),
+        tags={"merged_from": str(len(paths))},
+    )
+    return meta, merged_steps
+
+
+def export_golden_jsonl(
+    store: TraceStore,
+    out_path: str | Path,
+    *,
+    agent_name: str | None = None,
+    tag: tuple[str, str] | None = None,
+    limit: int = 200,
+) -> tuple[Path, int]:
+    """
+    Export clean, redacted LLM HTTP steps across matching traces into a JSONL golden eval
+    / fine-tuning dataset (`trace_id`, `step_index`, `agent_role`, `request`, `response`).
+    """
+    dest = Path(out_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    traces = store.list_traces(limit=limit, agent_name=agent_name, tag=tag)
+    lines: list[str] = []
+
+    for meta in traces:
+        _, steps = store.get_trace(meta.trace_id)
+        for step in steps:
+            if step.event_type != EventType.LLM_HTTP:
+                continue
+            record = {
+                "trace_id": meta.trace_id,
+                "trace_name": meta.name,
+                "step_index": step.step_index,
+                "agent_role": step.agent_role,
+                "url": step.url,
+                "request_body": step.request_body,
+                "response_body": step.response_body,
+                "tokens_in": step.tokens_in,
+                "tokens_out": step.tokens_out,
+            }
+            lines.append(json.dumps(record, ensure_ascii=False))
+
+    dest.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    return dest, len(lines)

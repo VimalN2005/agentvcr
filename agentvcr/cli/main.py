@@ -12,7 +12,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from agentvcr.analytics import analyze_trace
-from agentvcr.cassettes import read_cassette, write_cassette
+from agentvcr.cassettes import export_golden_jsonl, read_cassette, write_cassette
 from agentvcr.debugger import TimeTravelDebugger
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
@@ -591,6 +591,21 @@ def compact_db_cmd(
         f"before={res['bytes_before']}B -> after={res['bytes_after']}B "
         f"(reclaimed {res['bytes_reclaimed']}B)"
     )
+
+
+@app.command("dataset")
+def export_dataset_cmd(
+    output: Path = typer.Option("golden_dataset.jsonl", "--output", "-o", help="Output JSONL dataset path."),
+    agent_name: str | None = typer.Option(None, "--agent", help="Filter by agent_name."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Export redacted LLM HTTP interactions as a JSONL golden eval/fine-tuning dataset."""
+    store = TraceStore(db)
+    try:
+        dest, count = export_golden_jsonl(store, output, agent_name=agent_name)
+    finally:
+        store.close()
+    console.print(f"[green]Exported {count} golden LLM examples to {dest}[/green]")
 
 
 @app.command("stats")
