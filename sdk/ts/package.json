@@ -1,0 +1,19 @@
+{
+  "name": "agentvcr",
+  "version": "1.0.0",
+  "description": "Lightweight TypeScript/Node client for AgentVCR polyglot deterministic LLM replay proxy.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "ai-agents",
+    "llm",
+    "vcr",
+    "deterministic-replay",
+    "agentvcr"
+  ],
+  "license": "MIT"
+}
