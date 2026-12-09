@@ -39,6 +39,14 @@ class MatchMode(str, Enum):
     HYBRID = "hybrid"
 
 
+class ReplayTimingMode(str, Enum):
+    """Latency playback behavior during replay."""
+
+    INSTANT = "instant"
+    RECORDED = "recorded"
+    SCALED = "scaled"
+
+
 class RedactionConfig(BaseModel):
     """Configuration for automatic Secret & PII redaction."""
 

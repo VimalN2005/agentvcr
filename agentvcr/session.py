@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from contextvars import ContextVar
 
 from agentvcr.exceptions import BudgetExceededError
@@ -13,6 +14,7 @@ from agentvcr.models import (
     MatchMode,
     PromptDriftDiff,
     RecordedStep,
+    ReplayTimingMode,
     TraceMetadata,
     VCRMode,
 )
@@ -40,6 +42,8 @@ class ActiveVCRSession:
         budget: BudgetConfig | None = None,
         mutators: list[StepMutator] | None = None,
         ignore_fields: list[str] | None = None,
+        timing_mode: ReplayTimingMode = ReplayTimingMode.INSTANT,
+        time_scale: float = 1.0,
     ) -> None:
         self.mode = mode
         self.store = store
@@ -53,6 +57,8 @@ class ActiveVCRSession:
         self.budget = budget
         self.mutators: list[StepMutator] = mutators or []
         self.ignore_fields: list[str] = ignore_fields or []
+        self.timing_mode = timing_mode
+        self.time_scale = time_scale
 
         self._lock = threading.RLock()
         self._next_step_index = 0
@@ -129,6 +135,17 @@ class ActiveVCRSession:
             return step
         return apply_mutators(step, runtime_step_index, self.mutators)
 
+    def apply_replay_timing(self, step: RecordedStep) -> float:
+        """Optionally simulate recorded latency during replay; returns seconds slept."""
+        if self.timing_mode == ReplayTimingMode.INSTANT or step.latency_ms <= 0:
+            return 0.0
+        delay_s = (step.latency_ms / 1000.0) * (
+            self.time_scale if self.timing_mode == ReplayTimingMode.SCALED else 1.0
+        )
+        if delay_s > 0:
+            time.sleep(delay_s)
+        return delay_s
+
     def mark_replayed(
         self,
         *,
@@ -148,6 +165,7 @@ class ActiveVCRSession:
                 cloned = matched_step.model_copy(update={"step_index": idx})
                 self.store.append_step(self.trace_meta.trace_id, cloned)
             self._check_budgets()
+        self.apply_replay_timing(matched_step)
 
     def record_live_step(self, step: RecordedStep) -> None:
         with self._lock:

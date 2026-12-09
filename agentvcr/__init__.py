@@ -44,6 +44,7 @@ from agentvcr.models import (
     RecordedStep,
     RedactionConfig,
     ReplayMatch,
+    ReplayTimingMode,
     TraceMetadata,
     VCRMode,
 )
@@ -98,6 +99,7 @@ __all__ = [
     "ReplayFaultRule",
     "ReplayMatch",
     "ReplayProxyEngine",
+    "ReplayTimingMode",
     "SecretRedactor",
     "SecurityFinding",
     "SecurityScanReport",

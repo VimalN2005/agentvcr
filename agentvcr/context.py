@@ -12,7 +12,14 @@ from typing import Any
 import httpx
 import requests
 
-from agentvcr.models import BudgetConfig, MatchMode, RedactionConfig, TraceMetadata, VCRMode
+from agentvcr.models import (
+    BudgetConfig,
+    MatchMode,
+    RedactionConfig,
+    ReplayTimingMode,
+    TraceMetadata,
+    VCRMode,
+)
 from agentvcr.mutators import StepMutator
 from agentvcr.otel import start_vcr_span
 from agentvcr.redactor import SecretRedactor
@@ -206,9 +213,14 @@ class AgentVCR:
         patch_http: bool = True,
         budget: BudgetConfig | None = None,
         mutators: list[StepMutator] | None = None,
+        timing_mode: ReplayTimingMode | str = ReplayTimingMode.INSTANT,
+        time_scale: float = 1.0,
     ) -> Iterator[ActiveVCRSession]:
         """Deterministically replay a recorded trace at $0 API cost with side-effect protection."""
         mode_enum = match_mode if isinstance(match_mode, MatchMode) else MatchMode(match_mode)
+        timing_enum = (
+            timing_mode if isinstance(timing_mode, ReplayTimingMode) else ReplayTimingMode(timing_mode)
+        )
         meta, steps = self.store.get_trace(trace_id_or_name)
         session = ActiveVCRSession(
             mode=VCRMode.REPLAY,
@@ -222,6 +234,8 @@ class AgentVCR:
             budget=budget or self.budget,
             mutators=mutators,
             ignore_fields=self.ignore_fields,
+            timing_mode=timing_enum,
+            time_scale=time_scale,
         )
         token = _ACTIVE_SESSION.set(session)
         if patch_http:
