@@ -5,6 +5,7 @@ from __future__ import annotations
 from agentvcr.analytics import TraceReport, analyze_trace
 from agentvcr.cassettes import read_cassette, verify_cassette_checksum, write_cassette
 from agentvcr.context import AgentVCR
+from agentvcr.debugger import TimeTravelDebugger
 from agentvcr.determinism import (
     DeterministicClock,
     DeterministicUUIDGenerator,
@@ -108,6 +109,7 @@ __all__ = [
     "StepMutator",
     "StepReplayMissError",
     "SuiteAuditReport",
+    "TimeTravelDebugger",
     "TraceAuditItem",
     "TraceMetadata",
     "TraceNotFoundError",

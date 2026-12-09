@@ -13,6 +13,7 @@ from rich.table import Table
 
 from agentvcr.analytics import analyze_trace
 from agentvcr.cassettes import read_cassette, write_cassette
+from agentvcr.debugger import TimeTravelDebugger
 from agentvcr.exceptions import TraceNotFoundError
 from agentvcr.hashing import build_prompt_drift_diff
 from agentvcr.models import MatchMode
@@ -535,6 +536,36 @@ def audit_all_cmd(
     console.print(table)
     if not report.all_passed:
         raise typer.Exit(code=1)
+
+
+@app.command("debug")
+def debug_trace_cmd(
+    trace: str = typer.Argument(..., help="Trace ID or name to step through."),
+    step: int = typer.Option(0, "--step", "-s", help="Step index to jump to."),
+    db: Path = DB_OPTION,
+) -> None:
+    """Inspect a specific step via TimeTravelDebugger and print replay jump metadata."""
+    store = TraceStore(db)
+    try:
+        dbg = TimeTravelDebugger(store, trace)
+        target_step = dbg.jump_to(step)
+    except (TraceNotFoundError, IndexError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    finally:
+        store.close()
+
+    console.print(
+        Panel(
+            f"Trace: [cyan]{dbg.meta.name}[/cyan] ({dbg.meta.trace_id})\n"
+            f"Cursor: [bold]{dbg.cursor}/{dbg.total_steps - 1}[/bold] | "
+            f"Type: {target_step.event_type.value} | "
+            f"Target: {target_step.url or target_step.tool_name or target_step.checkpoint_name}\n"
+            f"Hash: [dim]{target_step.request_hash[:16]}[/dim] | "
+            f"Latency: {target_step.latency_ms:.1f}ms",
+            title="Time-Travel Debugger",
+        )
+    )
 
 
 @app.command("stats")
